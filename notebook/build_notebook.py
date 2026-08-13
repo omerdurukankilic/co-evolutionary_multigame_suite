@@ -1,0 +1,77 @@
+"""Regenerates sd_pd_pragmatic.ipynb's class-definition and run cells from
+the tested rng.py + sd_pd_simulation.py source. Run this after any change to
+either file -- do not hand-edit the notebook's class or run cells directly.
+"""
+import nbformat
+
+SOURCE_NOTEBOOK = "sd_pd_pragmatic.ipynb"
+
+
+def _inlined_class_source() -> str:
+    with open("rng.py") as f:
+        rng_source = f.read()
+    with open("sd_pd_simulation.py") as f:
+        class_source = f.read()
+    class_source = class_source.replace("from rng import keyed_draw_float\n", "")
+    return rng_source.rstrip() + "\n\n\n" + class_source.lstrip()
+
+
+SMALL_GRID_RUN_SOURCE = '''\
+width = 3
+length = 3
+alpha = 1.0
+beta = 4 / 9
+sim = SD_PD_Simulation(width=width, length=length, alpha=alpha, beta=beta,
+                        perspective_mode=1, strategy_mode=1, seed=1)
+
+agent_matrix = []
+for i in range(width * length):
+    agent_matrix.append([i, "SD", "D", -1, 0, 0, 0])
+agent_matrix = np.reshape(np.array(agent_matrix), (width, length, 7), order="F")
+init = [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+for r in range(3):
+    for c in range(3):
+        agent_matrix[r, c, 2] = init[r][c]
+sim.agent_matrix = agent_matrix
+
+sim.iteration()
+
+import json
+golden = {
+    "grid": [[str(sim.agent_matrix[r, c, 2]) for c in range(length)] for r in range(width)],
+    "field4": [[float(sim.agent_matrix[r, c, 4]) for c in range(length)] for r in range(width)],
+    "field6_after_avg": [[float(sim.agent_matrix[r, c, 3]) if sim.agent_matrix[r, c, 4] > 0 else None
+                            for c in range(length)] for r in range(width)],
+}
+with open("golden/3x3_alpha1_beta4-9.json", "w") as f:
+    json.dump(golden, f, indent=2)
+print(json.dumps(golden, indent=2))
+'''
+
+
+def build(output_path: str = SOURCE_NOTEBOOK) -> None:
+    nb = nbformat.read(SOURCE_NOTEBOOK, as_version=4)
+
+    class_cell_index = None
+    for i, cell in enumerate(nb["cells"]):
+        if cell["cell_type"] == "code" and "class SD_PD_Simulation" in cell["source"]:
+            class_cell_index = i
+            break
+    if class_cell_index is None:
+        raise RuntimeError("could not find the class-definition cell in the source notebook")
+
+    nb["cells"][class_cell_index]["source"] = _inlined_class_source()
+    nb["cells"][class_cell_index]["outputs"] = []
+    nb["cells"][class_cell_index]["execution_count"] = None
+
+    # Drop every cell after the class definition (the original's large
+    # parameter sweeps) and replace with a single small-grid run cell.
+    nb["cells"] = nb["cells"][: class_cell_index + 1]
+    run_cell = nbformat.v4.new_code_cell(source=SMALL_GRID_RUN_SOURCE)
+    nb["cells"].append(run_cell)
+
+    nbformat.write(nb, output_path)
+
+
+if __name__ == "__main__":
+    build()
