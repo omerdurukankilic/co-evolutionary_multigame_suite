@@ -40,7 +40,7 @@ import json
 golden = {
     "grid": [[str(sim.agent_matrix[r, c, 2]) for c in range(length)] for r in range(width)],
     "field4": [[float(sim.agent_matrix[r, c, 4]) for c in range(length)] for r in range(width)],
-    "field6_after_avg": [[float(sim.agent_matrix[r, c, 3]) if float(sim.agent_matrix[r, c, 4]) > 0 else None
+    "field3_after_avg": [[float(sim.agent_matrix[r, c, 3]) if float(sim.agent_matrix[r, c, 4]) > 0 else None
                             for c in range(length)] for r in range(width)],
 }
 with open("golden/3x3_alpha1_beta4-9.json", "w") as f:
