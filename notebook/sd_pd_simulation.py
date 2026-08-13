@@ -17,6 +17,8 @@ import random
 
 import numpy as np
 
+from rng import keyed_draw_float
+
 
 class SD_PD_Simulation:
     def __init__(self, width=40, length=40, alpha=.5, beta=.5, SD_TRPS=(3, 2, 0, 1),
@@ -113,7 +115,8 @@ class SD_PD_Simulation:
                     diff = float(self.agent_matrix[x, y, 6]) - float(self.agent_matrix[x_n, y_n, 6])
                     norm_diff = (diff - self.min_payoff) / (self.max_payoff - self.min_payoff)
                     W = 1 / (1 + np.exp(norm_diff / self.K))
-                    if random.uniform(0, 1) < W:
+                    draw = keyed_draw_float(self.seed, self._iteration_count, x, y, x_n, y_n, 1)
+                    if draw < W:
                         if self.agent_matrix[x_n, y_n, 1] == "PD":
                             PD_count += 1
                     else:
@@ -173,7 +176,8 @@ class SD_PD_Simulation:
         if game_a == game_n:
             chosen_game = game_a
         else:
-            chosen_game = "PD" if random.uniform(0, 1) < self.dp else "SD"
+            draw = keyed_draw_float(self.seed, self._iteration_count, x_a, y_a, x_n, y_n, 0)
+            chosen_game = "PD" if draw < self.dp else "SD"
 
         if chosen_game == "PD":
             payoff_a, payoff_n = self.PD_game()

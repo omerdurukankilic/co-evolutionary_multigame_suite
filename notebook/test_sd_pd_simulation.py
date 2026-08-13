@@ -49,3 +49,88 @@ def test_3x3_all_sd_field4_reaches_16_touches_per_agent():
             # back as numpy.str_ (e.g. '16.0'), which never compares equal to
             # a Python int via `==` -- cast through float first.
             assert int(float(sim.agent_matrix[r, c, 4])) == 16
+
+
+from rng import keyed_draw_float
+
+
+def make_mixed_perspective_simulation(seed):
+    # alpha=0.5-ish mix on a grid small enough to hand-check, large enough
+    # (5x5) to avoid Moore-8 neighbor aliasing (see spec Section 5.1).
+    sim = SD_PD_Simulation(width=5, length=5, alpha=0.5, beta=0.5,
+                            perspective_mode=1, strategy_mode=1, seed=seed)
+    sim.agent_matrix_init()
+    return sim
+
+
+def test_single_game_dp_draw_uses_keyed_rng_not_random_module():
+    sim = make_mixed_perspective_simulation(seed=123)
+    # Force a perspective mismatch between (0,0) and its neighbor (0,1).
+    sim.agent_matrix[0, 0, 1] = "PD"
+    sim.agent_matrix[0, 1, 1] = "SD"
+    expected = keyed_draw_float(sim.seed, sim._iteration_count, 0, 0, 0, 1, 0)
+    payoff_a, payoff_n, is_sd = sim.single_game(0, 0, 0, 1)
+    chosen_pd = payoff_a == 1 and payoff_n == 1 and is_sd == 0
+    assert chosen_pd == (expected < sim.dp)
+
+
+def test_fermi_weight_uses_total_touches_scaled_min_max_payoff():
+    # Regression test for bug #2 specifically (the min_payoff/max_payoff
+    # fix in __init__) -- Task 4's own acceptance test (the all-SD 3x3
+    # case) never exercises this, because it never has two neighbors with
+    # differing perspectives, so it can't distinguish a correct
+    # total_touches-scaled max_payoff (48) from a reverted, buggy
+    # len(neighbors)-scaled one (24). This test pins the exact Fermi
+    # adoption weight W for a known payoff gap, computed independently
+    # (not derived from the code under test): with the fixed max_payoff=48,
+    # a payoff gap of 24-22=2 (the D-agent vs C-agent field6 values from
+    # the already-verified 3x3 case) gives W=0.39731466202150834. If
+    # max_payoff regressed to the buggy 24, W would come out ~0.30294
+    # instead -- a difference this test would catch.
+    sim = SD_PD_Simulation(width=3, length=3, perspective_mode=1, seed=1)
+    assert sim.max_payoff == 48
+    diff = 24 - 22
+    norm_diff = (diff - sim.min_payoff) / (sim.max_payoff - sim.min_payoff)
+    W = 1 / (1 + np.exp(norm_diff / sim.K))
+    assert abs(W - 0.39731466202150834) < 1e-9
+
+
+def test_two_runs_with_same_seed_produce_identical_output():
+    # agent_matrix_init() uses Python's unseeded global `random` module for
+    # initial cell placement (see Step 3's note -- intentionally out of
+    # scope for this task), so two independent calls to it produce
+    # different starting grids even with the same `seed` passed to the
+    # constructor. Build one shared starting grid and assign it to both
+    # runs, isolating the seed as the only variable -- same pattern as
+    # test_two_runs_with_different_seeds_produce_different_output below.
+    shared_start = make_mixed_perspective_simulation(seed=0)
+    shared_start.agent_matrix_init()
+    starting_grid = shared_start.agent_matrix.copy()
+
+    results = []
+    for _ in range(2):
+        sim = make_mixed_perspective_simulation(seed=42)
+        sim.agent_matrix = starting_grid.copy()
+        sim.iteration()
+        results.append(sim.agent_matrix.copy())
+    assert np.array_equal(results[0], results[1])
+
+
+def test_two_runs_with_different_seeds_produce_different_output():
+    # agent_matrix_init() itself still uses Python's `random` module for cell
+    # placement (not in scope for this RNG work -- see Step 3's note), so
+    # build one shared starting grid and assign it to two differently-seeded
+    # simulations, isolating the seed as the only variable.
+    shared_start = make_mixed_perspective_simulation(seed=0)
+    shared_start.agent_matrix_init()
+    starting_grid = shared_start.agent_matrix.copy()
+
+    sim_a = make_mixed_perspective_simulation(seed=1)
+    sim_a.agent_matrix = starting_grid.copy()
+    sim_a.iteration()
+
+    sim_b = make_mixed_perspective_simulation(seed=2)
+    sim_b.agent_matrix = starting_grid.copy()
+    sim_b.iteration()
+
+    assert not np.array_equal(sim_a.agent_matrix, sim_b.agent_matrix)
