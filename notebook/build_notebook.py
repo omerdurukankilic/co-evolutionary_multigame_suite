@@ -63,10 +63,11 @@ def build(output_path: str = SOURCE_NOTEBOOK) -> None:
     nb["cells"][class_cell_index]["source"] = _inlined_class_source()
     nb["cells"][class_cell_index]["outputs"] = []
     nb["cells"][class_cell_index]["execution_count"] = None
+    nb["cells"][class_cell_index]["id"] = "sd-pd-simulation-class-cell"
 
     # Drop every cell after the class definition (the original's large
     # parameter sweeps) and replace with a single small-grid run cell.
-    # A fixed id keeps re-running this script a no-op diff when the source
+    # Fixed ids keep re-running this script a no-op diff when the source
     # hasn't changed -- nbformat.v4.new_code_cell() otherwise assigns a
     # fresh random id on every call, which would make every rebuild show a
     # spurious one-line diff even when nothing meaningful changed.
@@ -74,6 +75,17 @@ def build(output_path: str = SOURCE_NOTEBOOK) -> None:
     run_cell = nbformat.v4.new_code_cell(source=SMALL_GRID_RUN_SOURCE,
                                           id="small-grid-run-cell")
     nb["cells"].append(run_cell)
+
+    # Cell `id` is only a valid field from nbformat 4.5 (nbformat_minor=5)
+    # onward -- the original notebook predates that (nbformat_minor=2),
+    # which makes an id-bearing cell schema-invalid (nbformat.validate()
+    # raises). Bump the declared version so the two cells this script
+    # actually manages (the class cell and the run cell) are valid
+    # alongside their pinned ids. The untouched original cells
+    # (installs/imports) staying id-less only produces a soft
+    # MissingIDFieldWarning today, not a hard error, and matches their
+    # pre-existing state from before this script ever touched the file.
+    nb["nbformat_minor"] = 5
 
     nbformat.write(nb, output_path)
 
