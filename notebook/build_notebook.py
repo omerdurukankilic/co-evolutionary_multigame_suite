@@ -39,6 +39,7 @@ sim.iteration()
 import json
 golden = {
     "grid": [[str(sim.agent_matrix[r, c, 2]) for c in range(length)] for r in range(width)],
+    "perspective": [[str(sim.agent_matrix[r, c, 1]) for c in range(length)] for r in range(width)],
     "field4": [[float(sim.agent_matrix[r, c, 4]) for c in range(length)] for r in range(width)],
     "field3_after_avg": [[float(sim.agent_matrix[r, c, 3]) if float(sim.agent_matrix[r, c, 4]) > 0 else None
                             for c in range(length)] for r in range(width)],
@@ -52,13 +53,27 @@ print(json.dumps(golden, indent=2))
 # trigger -- the first case above never exercises the RNG at all, since
 # every cell starts and stays "SD" (verified: 0 keyed_draw_float calls
 # during that run). This case, by contrast, makes 80 keyed_draw_float
-# calls during its one iteration, giving Phase B/C/D something to check
-# cross-language RNG-driven behavior against, not just the arithmetic fix.
-sim2 = SD_PD_Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=7)
+# calls during its one iteration (40 dp draws + 40 Fermi draws, one per
+# cross-perspective neighbor pair -- verified to cover every such pair for
+# both draw sites), giving Phase B/C/D something to check cross-language
+# RNG-driven behavior against, not just the arithmetic fix.
+#
+# Note for whoever builds on this next: this specific layout/seed makes
+# field4/grid/field3_after_avg robustly seed-sensitive (confirmed: a
+# different seed changes them), but the `perspective` output is much
+# weaker evidence of Fermi-draw correctness here -- every same-perspective
+# neighbor majority already locks a cell's classification regardless of
+# any draw outcome, so `perspective` only differs from the input
+# checkerboard for a small minority of seeds (empirically ~3% swept over
+# seeds 0-499), and seed=7 lands in the "looks unchanged" majority. It's
+# still real coverage (a reversed Fermi-branch bug is caught by the other
+# fields), just don't treat `perspective` matching as proof of a correct
+# Fermi threshold on its own.
+sim2 = SD_PD_Simulation(width=width, length=length, perspective_mode=1, strategy_mode=1, seed=7)
 agent_matrix2 = []
-for i in range(9):
+for i in range(width * length):
     agent_matrix2.append([i, "SD", "D", -1, 0, 0, 0])
-agent_matrix2 = np.reshape(np.array(agent_matrix2), (3, 3, 7), order="F")
+agent_matrix2 = np.reshape(np.array(agent_matrix2), (width, length, 7), order="F")
 perspectives2 = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
 strategies2 = [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
 for r in range(3):
@@ -70,11 +85,11 @@ sim2.agent_matrix = agent_matrix2
 sim2.iteration()
 
 golden2 = {
-    "grid": [[str(sim2.agent_matrix[r, c, 2]) for c in range(3)] for r in range(3)],
-    "perspective": [[str(sim2.agent_matrix[r, c, 1]) for c in range(3)] for r in range(3)],
-    "field4": [[float(sim2.agent_matrix[r, c, 4]) for c in range(3)] for r in range(3)],
+    "grid": [[str(sim2.agent_matrix[r, c, 2]) for c in range(length)] for r in range(width)],
+    "perspective": [[str(sim2.agent_matrix[r, c, 1]) for c in range(length)] for r in range(width)],
+    "field4": [[float(sim2.agent_matrix[r, c, 4]) for c in range(length)] for r in range(width)],
     "field3_after_avg": [[float(sim2.agent_matrix[r, c, 3]) if float(sim2.agent_matrix[r, c, 4]) > 0 else None
-                            for c in range(3)] for r in range(3)],
+                            for c in range(length)] for r in range(width)],
 }
 with open("golden/3x3_mixed_perspective_seed7.json", "w") as f:
     json.dump(golden2, f, indent=2)
