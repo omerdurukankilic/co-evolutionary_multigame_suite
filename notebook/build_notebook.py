@@ -66,8 +66,13 @@ def build(output_path: str = SOURCE_NOTEBOOK) -> None:
 
     # Drop every cell after the class definition (the original's large
     # parameter sweeps) and replace with a single small-grid run cell.
+    # A fixed id keeps re-running this script a no-op diff when the source
+    # hasn't changed -- nbformat.v4.new_code_cell() otherwise assigns a
+    # fresh random id on every call, which would make every rebuild show a
+    # spurious one-line diff even when nothing meaningful changed.
     nb["cells"] = nb["cells"][: class_cell_index + 1]
-    run_cell = nbformat.v4.new_code_cell(source=SMALL_GRID_RUN_SOURCE)
+    run_cell = nbformat.v4.new_code_cell(source=SMALL_GRID_RUN_SOURCE,
+                                          id="small-grid-run-cell")
     nb["cells"].append(run_cell)
 
     nbformat.write(nb, output_path)
