@@ -1,0 +1,147 @@
+{
+  "input": {
+    "width": 3,
+    "length": 3,
+    "neighbors": [
+      [
+        -1,
+        -1
+      ],
+      [
+        0,
+        -1
+      ],
+      [
+        1,
+        -1
+      ],
+      [
+        -1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        -1,
+        1
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "perspective_mode": 1,
+    "strategy_mode": 1,
+    "seed": 1,
+    "initial_perspective": [
+      [
+        "PD",
+        "PD",
+        "PD"
+      ],
+      [
+        "PD",
+        "PD",
+        "PD"
+      ],
+      [
+        "PD",
+        "PD",
+        "PD"
+      ]
+    ],
+    "initial_strategy": [
+      [
+        "D",
+        "C",
+        "C"
+      ],
+      [
+        "C",
+        "D",
+        "D"
+      ],
+      [
+        "C",
+        "D",
+        "D"
+      ]
+    ]
+  },
+  "expected": {
+    "grid": [
+      [
+        "D",
+        "C",
+        "C"
+      ],
+      [
+        "C",
+        "D",
+        "D"
+      ],
+      [
+        "C",
+        "D",
+        "D"
+      ]
+    ],
+    "perspective": [
+      [
+        "PD",
+        "PD",
+        "PD"
+      ],
+      [
+        "PD",
+        "PD",
+        "PD"
+      ],
+      [
+        "PD",
+        "PD",
+        "PD"
+      ]
+    ],
+    "field4": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "field3_after_avg": [
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ]
+    ]
+  }
+}
