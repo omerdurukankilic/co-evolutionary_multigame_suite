@@ -1,0 +1,13 @@
+[project]
+name = "parity"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy==1.26.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.2.2",
+]
