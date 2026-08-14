@@ -61,6 +61,47 @@ def _validate_neighbors(neighbors, width, length):
         )
 
 
+class AgentView:
+    """Transient per-agent accessor over a Simulation's SoA arrays.
+    Constructed on demand -- never stored -- for per-agent, branchy logic
+    (game play, Fermi perspective update, strategy threshold decision).
+    """
+    __slots__ = ("sim", "x", "y")
+
+    def __init__(self, sim, x, y):
+        self.sim = sim
+        self.x = x
+        self.y = y
+
+    @property
+    def perspective(self):
+        return self.sim.perspective[self.x, self.y]
+
+    @perspective.setter
+    def perspective(self, value):
+        self.sim.perspective[self.x, self.y] = value
+
+    @property
+    def strategy(self):
+        return self.sim.strategy[self.x, self.y]
+
+    @strategy.setter
+    def strategy(self, value):
+        self.sim.strategy[self.x, self.y] = value
+
+    @property
+    def sd_game_count(self):
+        return self.sim.sd_game_count[self.x, self.y]
+
+    @property
+    def c_play_count(self):
+        return self.sim.c_play_count[self.x, self.y]
+
+    @property
+    def total_payoff(self):
+        return self.sim.total_payoff[self.x, self.y]
+
+
 class Simulation:
     def __init__(self, width=40, length=40, alpha=.5, beta=.5, SD_TRPS=(3, 2, 0, 1),
                  neighbors=((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)),
@@ -106,3 +147,24 @@ class Simulation:
         self.sd_game_count = np.zeros((width, length), dtype=np.int32)
         self.c_play_count = np.zeros((width, length), dtype=np.int32)
         self.total_payoff = np.zeros((width, length), dtype=np.float64)
+
+    def set_state(self, perspective, strategy):
+        """Set initial perspective/strategy from width x length lists of
+        'PD'/'SD' and 'C'/'D' strings -- the same shape/schema as the
+        parity suite's golden fixtures."""
+        for x in range(self.width):
+            for y in range(self.length):
+                self.perspective[x, y] = _PERSPECTIVE_CODES[perspective[x][y]]
+                self.strategy[x, y] = _STRATEGY_CODES[strategy[x][y]]
+
+    def perspective_grid(self):
+        return [[_PERSPECTIVE_NAMES[int(self.perspective[x, y])] for y in range(self.length)]
+                for x in range(self.width)]
+
+    def strategy_grid(self):
+        return [[_STRATEGY_NAMES[int(self.strategy[x, y])] for y in range(self.length)]
+                for x in range(self.width)]
+
+    def neighbor_coords(self, x, y):
+        for dx, dy in self.neighbors:
+            yield (x + dx) % self.width, (y + dy) % self.length
