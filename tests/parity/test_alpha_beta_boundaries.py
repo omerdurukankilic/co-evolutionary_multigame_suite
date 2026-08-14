@@ -9,7 +9,20 @@ passing seed=trial to the constructor alone would not vary anything here.
 """
 import random
 
+import pytest
+
 from sd_pd_simulation import SD_PD_Simulation
+
+
+@pytest.fixture(autouse=True)
+def _restore_random_state():
+    # agent_matrix_init() draws from Python's global `random` module
+    # directly (see module docstring above), so every test in this file
+    # calls random.seed(...) -- that must not leak into whatever runs
+    # after it in the same pytest session.
+    saved_state = random.getstate()
+    yield
+    random.setstate(saved_state)
 
 
 def _all_perspectives_and_strategies(sim):
