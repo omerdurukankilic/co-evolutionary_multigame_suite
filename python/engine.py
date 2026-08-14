@@ -168,3 +168,63 @@ class Simulation:
     def neighbor_coords(self, x, y):
         for dx, dy in self.neighbors:
             yield (x + dx) % self.width, (y + dy) % self.length
+
+    def reset_iteration_stats(self):
+        self.sd_payoff_avg.fill(np.nan)
+        self.sd_game_count.fill(0)
+        self.c_play_count.fill(0)
+        self.total_payoff.fill(0.0)
+
+    @staticmethod
+    def PD_game():
+        return 1, 1
+
+    def SD_game(self, player_strategy, neighbor_strategy):
+        res = self.SD_payoff_matrix[player_strategy, neighbor_strategy]
+        return int(res[0]), int(res[1])
+
+    def single_game(self, x_a, y_a, x_n, y_n):
+        view_a = AgentView(self, x_a, y_a)
+        view_n = AgentView(self, x_n, y_n)
+        if view_a.perspective == view_n.perspective:
+            chosen_pd = view_a.perspective == PERSPECTIVE_PD
+        else:
+            draw = keyed_draw_float(self.seed, self._iteration_count, x_a, y_a, x_n, y_n, 0)
+            chosen_pd = draw < self.dp
+
+        if chosen_pd:
+            payoff_a, payoff_n = self.PD_game()
+            is_sd = False
+        else:
+            payoff_a, payoff_n = self.SD_game(view_a.strategy, view_n.strategy)
+            is_sd = True
+        return payoff_a, payoff_n, is_sd
+
+    def iter_stat_update(self, x, y, payoff, is_sd):
+        if is_sd:
+            prior = self.sd_payoff_avg[x, y]
+            prior_total = 0.0 if np.isnan(prior) else prior
+            self.sd_payoff_avg[x, y] = prior_total + payoff
+            if AgentView(self, x, y).strategy == STRATEGY_C:
+                self.c_play_count[x, y] += 1
+            self.sd_game_count[x, y] += 1
+        self.total_payoff[x, y] += payoff
+
+    def play_and_update(self, x, y, dx, dy):
+        x_n = (x + dx) % self.width
+        y_n = (y + dy) % self.length
+        payoff_a, payoff_n, is_sd = self.single_game(x, y, x_n, y_n)
+        self.iter_stat_update(x, y, payoff_a, is_sd)
+        self.iter_stat_update(x_n, y_n, payoff_n, is_sd)
+
+    def single_agent_iteration(self, x, y):
+        for dx, dy in self.neighbors:
+            self.play_and_update(x, y, dx, dy)
+
+    def finalize_iteration_stats(self):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            avg = self.sd_payoff_avg / self.sd_game_count
+        self.sd_payoff_avg = np.where(self.sd_game_count > 0, avg, np.nan)
+
+    def c_play_percentage(self):
+        return (self.c_play_count / self.total_touches) * 100

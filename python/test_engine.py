@@ -91,3 +91,94 @@ def test_agent_view_reads_stat_fields():
     assert view.sd_game_count == 5
     assert view.c_play_count == 3
     assert view.total_payoff == 7.5
+
+
+def make_3x3_all_sd_simulation():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.set_state(
+        [["SD", "SD", "SD"], ["SD", "SD", "SD"], ["SD", "SD", "SD"]],
+        [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]],
+    )
+    return sim
+
+
+def test_pd_game_always_returns_one_one():
+    assert Simulation.PD_game() == (1, 1)
+
+
+def test_sd_game_payoff_matrix_lookup():
+    sim = Simulation()
+    # SD_TRPS defaults to (T=3, R=2, P=0, S=1); both defect -> (P, P) = (0, 0)
+    assert sim.SD_game(STRATEGY_D, STRATEGY_D) == (0, 0)
+    # both cooperate -> (R, R) = (2, 2)
+    assert sim.SD_game(STRATEGY_C, STRATEGY_C) == (2, 2)
+    # row C, col D -> (S, T) = (1, 3)
+    assert sim.SD_game(STRATEGY_C, STRATEGY_D) == (1, 3)
+
+
+def test_single_game_same_perspective_is_deterministic_no_rng():
+    sim = make_3x3_all_sd_simulation()
+    payoff_a, payoff_n, is_sd = sim.single_game(0, 0, 1, 0)
+    assert is_sd is True
+    # (0,0) is D, (1,0) is C (from the strategy grid above) -> SD_game(D, C) = (T, S) = (3, 1)
+    assert (payoff_a, payoff_n) == (3, 1)
+
+
+def test_single_game_dp_draw_uses_keyed_rng_not_random_module():
+    sim = Simulation(width=5, length=5, seed=123)
+    sim.set_state(
+        [["PD" if (r + c) % 2 == 0 else "SD" for c in range(5)] for r in range(5)],
+        [["D"] * 5 for _ in range(5)],
+    )
+    from rng import keyed_draw_float as ref_draw
+    expected = ref_draw(sim.seed, sim._iteration_count, 0, 0, 0, 1, 0)
+    payoff_a, payoff_n, is_sd = sim.single_game(0, 0, 0, 1)
+    chosen_pd = (payoff_a, payoff_n, is_sd) == (1, 1, False)
+    assert chosen_pd == (expected < sim.dp)
+
+
+def test_full_play_pass_matches_regular_fixture_field4():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    for x in range(3):
+        for y in range(3):
+            assert sim.sd_game_count[x, y] == 16
+
+
+def test_full_play_pass_matches_regular_fixture_field3_after_avg():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    sim.finalize_iteration_stats()
+    expected = [[1.5, 1.375, 1.375], [1.375, 1.5, 1.5], [1.375, 1.5, 1.5]]
+    for x in range(3):
+        for y in range(3):
+            assert abs(sim.sd_payoff_avg[x, y] - expected[x][y]) < 1e-9
+
+
+def test_finalize_iteration_stats_leaves_untouched_cells_as_nan():
+    sim = Simulation(width=3, length=3)
+    sim.reset_iteration_stats()
+    sim.finalize_iteration_stats()
+    assert np.all(np.isnan(sim.sd_payoff_avg))
+
+
+def test_c_play_percentage_derived_from_c_play_count_not_hardcoded():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    # strategy grid is [[D,C,C],[C,D,D],[C,D,D]]; every one of a cell's 16
+    # touches checks that cell's own (unchanging-during-play) strategy, so
+    # C-strategy cells hit 16/16 and D-strategy cells hit 0/16.
+    expected_pct = [[0.0, 100.0, 100.0], [100.0, 0.0, 0.0], [100.0, 0.0, 0.0]]
+    pct = sim.c_play_percentage()
+    for x in range(3):
+        for y in range(3):
+            assert abs(pct[x, y] - expected_pct[x][y]) < 1e-9
