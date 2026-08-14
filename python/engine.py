@@ -1,0 +1,108 @@
+"""Generic SD/PD co-evolution engine (Phase C).
+
+Structure-of-arrays state representation and a transient AgentView
+accessor for per-agent branchy logic, per
+docs/superpowers/specs/2026-08-13-simulation-engine-rewrite-design.md
+Section 7. Method-for-method port of notebook/sd_pd_simulation.py's
+SD_PD_Simulation -- same method names, same call structure, same RNG
+call sites and key parts -- so it is bit-exact against the notebook
+oracle for the same seed (see tests/parity/).
+"""
+import importlib.util as _il
+from pathlib import Path as _Path
+
+import numpy as np
+
+# Load this package's own rng.py by explicit file path rather than a bare
+# `import rng`. tests/parity/'s combined test session puts both notebook/
+# and python/ on sys.path at once, and both directories have a module
+# literally named rng.py -- a bare `import rng` would silently resolve to
+# whichever one happened to be imported first and get cached under
+# sys.modules['rng'], not necessarily this file's own. This guarantees
+# engine.py always uses its own rng.py regardless of import order elsewhere.
+_rng_spec = _il.spec_from_file_location("_python_engine_rng", _Path(__file__).resolve().parent / "rng.py")
+_rng_module = _il.module_from_spec(_rng_spec)
+_rng_spec.loader.exec_module(_rng_module)
+keyed_draw_float = _rng_module.keyed_draw_float
+
+PERSPECTIVE_PD = 0
+PERSPECTIVE_SD = 1
+STRATEGY_D = 0
+STRATEGY_C = 1
+
+_PERSPECTIVE_NAMES = {PERSPECTIVE_PD: "PD", PERSPECTIVE_SD: "SD"}
+_PERSPECTIVE_CODES = {"PD": PERSPECTIVE_PD, "SD": PERSPECTIVE_SD}
+_STRATEGY_NAMES = {STRATEGY_D: "D", STRATEGY_C: "C"}
+_STRATEGY_CODES = {"D": STRATEGY_D, "C": STRATEGY_C}
+
+
+def _validate_neighbors(neighbors, width, length):
+    """Reject a neighbor offset list that would alias under periodic
+    wraparound on a (width, length) grid -- spec Section 5.1 condition (c).
+    Also rejects a raw offset list with duplicate entries or a (0, 0)
+    self-offset -- condition (b), independent of grid size.
+    """
+    as_tuples = [tuple(n) for n in neighbors]
+    if len(set(as_tuples)) != len(as_tuples):
+        raise ValueError(f"neighbors contains duplicate offsets: {neighbors}")
+    if (0, 0) in as_tuples:
+        raise ValueError("neighbors must not contain a (0, 0) self-offset")
+
+    reduced = [(dx % width, dy % length) for dx, dy in as_tuples]
+    if (0, 0) in reduced:
+        raise ValueError(
+            f"grid too small for neighbors {neighbors}: an offset reduces to "
+            f"(0, 0) modulo ({width}, {length})"
+        )
+    if len(set(reduced)) != len(reduced):
+        raise ValueError(
+            f"grid too small for neighbors {neighbors}: two offsets alias "
+            f"modulo ({width}, {length})"
+        )
+
+
+class Simulation:
+    def __init__(self, width=40, length=40, alpha=.5, beta=.5, SD_TRPS=(3, 2, 0, 1),
+                 neighbors=((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)),
+                 ntrain=100, ncross=1, hst=(0,), draw_PD_prob=.5,
+                 majority_perspective_threshold=5, perspective_mode=0,
+                 stochastic_noise=0.1, strategy_mode=0, seed=0):
+        _validate_neighbors(neighbors, width, length)
+
+        self.width = width
+        self.length = length
+        self.alpha = alpha
+        self.beta = beta
+        self.SD_TRPS = list(SD_TRPS)
+
+        self.SD_payoff_matrix = np.array([
+            [[SD_TRPS[2], SD_TRPS[2]], [SD_TRPS[0], SD_TRPS[3]]],
+            [[SD_TRPS[3], SD_TRPS[0]], [SD_TRPS[1], SD_TRPS[1]]]
+        ])
+
+        self.neighbors = [tuple(n) for n in neighbors]
+        self.ntrain = ntrain
+        self.ncross = ncross
+        self.hst = hst
+        self.dp = draw_PD_prob
+        self.bs = majority_perspective_threshold
+        self.pers_mode = perspective_mode
+        self.K = stochastic_noise
+        self.st_mode = strategy_mode
+        self.seed = seed
+
+        self.total_touches = 2 * len(self.neighbors)
+        self.min_payoff = self.SD_payoff_matrix.min() * self.total_touches
+        self.max_payoff = self.SD_payoff_matrix.max() * self.total_touches
+
+        self.e_payoff_sd = sum(self.SD_TRPS) / 4
+        self.e_payoff_pd = 1  # intentionally a bare literal -- see spec Section 2
+
+        self._iteration_count = 0
+
+        self.perspective = np.full((width, length), PERSPECTIVE_SD, dtype=np.int8)
+        self.strategy = np.full((width, length), STRATEGY_D, dtype=np.int8)
+        self.sd_payoff_avg = np.full((width, length), np.nan, dtype=np.float64)
+        self.sd_game_count = np.zeros((width, length), dtype=np.int32)
+        self.c_play_count = np.zeros((width, length), dtype=np.int32)
+        self.total_payoff = np.zeros((width, length), dtype=np.float64)
