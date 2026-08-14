@@ -143,7 +143,7 @@ class Simulation:
 
         self.perspective = np.full((width, length), PERSPECTIVE_SD, dtype=np.int8)
         self.strategy = np.full((width, length), STRATEGY_D, dtype=np.int8)
-        self.sd_payoff_avg = np.full((width, length), np.nan, dtype=np.float64)
+        self.sd_payoff_avg = np.full((width, length), np.nan, dtype=np.float64)  # running sum during play; becomes a true average only after finalize_iteration_stats()
         self.sd_game_count = np.zeros((width, length), dtype=np.int32)
         self.c_play_count = np.zeros((width, length), dtype=np.int32)
         self.total_payoff = np.zeros((width, length), dtype=np.float64)
@@ -204,6 +204,7 @@ class Simulation:
         if is_sd:
             prior = self.sd_payoff_avg[x, y]
             prior_total = 0.0 if np.isnan(prior) else prior
+            # Raw sum accumulation, not yet an average -- finalize_iteration_stats() divides by sd_game_count later
             self.sd_payoff_avg[x, y] = prior_total + payoff
             if AgentView(self, x, y).strategy == STRATEGY_C:
                 self.c_play_count[x, y] += 1
@@ -222,6 +223,7 @@ class Simulation:
             self.play_and_update(x, y, dx, dy)
 
     def finalize_iteration_stats(self):
+        # This is where sd_payoff_avg's running sum becomes a true average
         with np.errstate(invalid="ignore", divide="ignore"):
             avg = self.sd_payoff_avg / self.sd_game_count
         self.sd_payoff_avg = np.where(self.sd_game_count > 0, avg, np.nan)
