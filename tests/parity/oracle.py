@@ -1,7 +1,20 @@
 """Runs a fixture's `input` block against Phase A's notebook/sd_pd_simulation.py
 (the oracle every golden fixture in this suite is generated from and checked
 against) and returns the `expected`-shaped result.
+
+The sys.path setup below duplicates conftest.py's, deliberately: conftest.py
+only runs under pytest's collection, but this module is also meant to be
+importable from a bare `uv run python generate_golden.py` (see that file's
+docstring) with no pytest involved -- it needs to be able to find
+notebook/'s oracle modules on its own either way.
 """
+import sys
+from pathlib import Path
+
+_NOTEBOOK_DIR = Path(__file__).resolve().parent.parent.parent / "notebook"
+if str(_NOTEBOOK_DIR) not in sys.path:
+    sys.path.insert(0, str(_NOTEBOOK_DIR))
+
 import numpy as np
 
 from sd_pd_simulation import SD_PD_Simulation
