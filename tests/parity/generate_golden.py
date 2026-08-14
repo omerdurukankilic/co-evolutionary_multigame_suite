@@ -57,10 +57,12 @@ ALL_CASES = {
     # as checkerboard_3x3_fermi_conservative_seed7 below -- only
     # perspective_mode differs. field4/field3_after_avg are identical to
     # the Fermi case (game-playing happens before perspective_update() and
-    # doesn't depend on perspective_mode), but `perspective` and therefore
-    # `grid` diverge: majority-mode's simple neighbor-count vote flips every
-    # cell to PD here, while Fermi-mode (see the sibling fixture) keeps the
-    # checkerboard unchanged for this particular seed.
+    # doesn't depend on perspective_mode). `grid` is therefore identical to
+    # the Fermi sibling too (strategy_update() reads only field4/field6, never
+    # perspective) -- only `perspective` diverges: majority-mode's simple
+    # neighbor-count vote flips every cell to PD here, while Fermi-mode (see
+    # the sibling fixture) keeps the checkerboard unchanged for this
+    # particular seed.
     "checkerboard_3x3_majority_conservative_seed7": {
         "input": {
             "width": 3, "length": 3, "neighbors": MOORE_8,
@@ -103,9 +105,10 @@ ALL_CASES = {
     # Exploitative-mode half of the "exploitative vs. conservative" contrast
     # (spec Section 5) -- same input as checkerboard_3x3_fermi_conservative_seed7
     # above, only strategy_mode differs (0 here vs 1 there). field4 is
-    # identical (same games played); grid and perspective differ because
-    # exploitative mode sets strategy directly from the threshold rather
-    # than flipping the current one.
+    # identical (same games played), and so is `perspective`
+    # (perspective_update() never reads strategy_mode) -- only `grid`
+    # diverges, because exploitative mode sets strategy directly from the
+    # threshold rather than flipping the current one.
     "checkerboard_3x3_fermi_exploitative_seed7": {
         "input": {
             "width": 3, "length": 3, "neighbors": MOORE_8,
