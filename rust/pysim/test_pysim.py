@@ -8,6 +8,16 @@ not modify or extend tests/parity/'s own harness (see spec Section 3/10:
 PyO3 bindings are deferred-not-precluded, added as a thin wrapper over the
 existing sim-rs core; this file exists to prove the wrapper is faithful,
 not to become a fourth parity backend on its own).
+
+Run after rebuilding the extension:
+
+    uv run maturin develop --release --uv
+    uv run pytest test_pysim.py -v
+
+See rust/pysim/README.md for why pyproject.toml sets
+[tool.uv] package = false: without it, plain `uv run pytest` would silently
+reinstall a stale compiled extension over whatever `maturin develop` just
+built, causing spurious AttributeErrors on newly-added Rust methods.
 """
 import json
 from pathlib import Path

@@ -15,3 +15,6 @@ dev = [
 
 [tool.maturin]
 features = ["pyo3/extension-module"]
+
+[tool.uv]
+package = false
