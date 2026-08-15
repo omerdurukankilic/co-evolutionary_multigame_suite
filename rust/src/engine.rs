@@ -158,6 +158,42 @@ impl Simulation {
         Ok(())
     }
 
+    pub fn generate_population(&mut self, alpha: f64, beta: f64) {
+        // Keyed, reproducible population generation -- see
+        // docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
+        // Two independent priority-ranked selections, mirroring
+        // python/engine.py's generate_population() and
+        // notebook/sd_pd_simulation.py's agent_matrix_init() bit-exact.
+        let sd_count = ((self.width * self.length) as f64 * alpha) as usize;
+        let c_count = ((self.width * self.length) as f64 * beta) as usize;
+
+        let mut sd_ranked: Vec<(f64, usize, usize)> = Vec::with_capacity(self.width * self.length);
+        let mut c_ranked: Vec<(f64, usize, usize)> = Vec::with_capacity(self.width * self.length);
+        for x in 0..self.width {
+            for y in 0..self.length {
+                sd_ranked.push((keyed_draw_float(self.seed, &[0, x as u64, y as u64, 2]), x, y));
+                c_ranked.push((keyed_draw_float(self.seed, &[0, x as u64, y as u64, 3]), x, y));
+            }
+        }
+        // (f64, usize, usize) tuples compare lexicographically: priority
+        // first, then (x, y) as a deterministic tie-break. keyed_draw_float
+        // never produces NaN, so partial_cmp's None case is unreachable.
+        sd_ranked.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        c_ranked.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+        self.perspective.fill(PERSPECTIVE_PD);
+        for &(_, x, y) in sd_ranked.iter().take(sd_count) {
+            let i = self.idx(x, y);
+            self.perspective[i] = PERSPECTIVE_SD;
+        }
+
+        self.strategy.fill(STRATEGY_D);
+        for &(_, x, y) in c_ranked.iter().take(c_count) {
+            let i = self.idx(x, y);
+            self.strategy[i] = STRATEGY_C;
+        }
+    }
+
     pub fn perspective_grid(&self) -> Vec<Vec<String>> {
         (0..self.width)
             .map(|x| {
@@ -800,5 +836,93 @@ mod tests {
                 assert!((field3[x][y].unwrap() - expected[x][y]).abs() < 1e-9);
             }
         }
+    }
+
+    #[test]
+    fn test_generate_population_alpha_1_beta_0_all_sd_all_d() {
+        let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 3).unwrap();
+        sim.generate_population(1.0, 0.0);
+        assert!(sim.perspective_grid().iter().flatten().all(|v| v == "SD"));
+        assert!(sim.strategy_grid().iter().flatten().all(|v| v == "D"));
+    }
+
+    #[test]
+    fn test_generate_population_alpha_0_beta_1_all_pd_all_c() {
+        let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 3).unwrap();
+        sim.generate_population(0.0, 1.0);
+        assert!(sim.perspective_grid().iter().flatten().all(|v| v == "PD"));
+        assert!(sim.strategy_grid().iter().flatten().all(|v| v == "C"));
+    }
+
+    #[test]
+    fn test_generate_population_is_deterministic_for_a_given_seed() {
+        let mut sim_a = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 11).unwrap();
+        sim_a.generate_population(0.5, 0.5);
+        let mut sim_b = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 11).unwrap();
+        sim_b.generate_population(0.5, 0.5);
+        assert_eq!(sim_a.perspective_grid(), sim_b.perspective_grid());
+        assert_eq!(sim_a.strategy_grid(), sim_b.strategy_grid());
+    }
+
+    #[test]
+    fn test_generate_population_differs_for_different_seeds() {
+        let mut sim_a = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 1).unwrap();
+        sim_a.generate_population(0.5, 0.5);
+        let mut sim_b = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 2).unwrap();
+        sim_b.generate_population(0.5, 0.5);
+        assert!(
+            sim_a.perspective_grid() != sim_b.perspective_grid()
+                || sim_a.strategy_grid() != sim_b.strategy_grid()
+        );
+    }
+
+    #[test]
+    fn test_generate_population_selects_exact_counts_from_alpha_beta() {
+        let mut sim = Simulation::new(10, 10, MOORE_8.to_vec(), 0, 0, 7).unwrap();
+        sim.generate_population(0.5, 0.5);
+        let sd_count = sim.perspective_grid().iter().flatten().filter(|v| *v == "SD").count();
+        let c_count = sim.strategy_grid().iter().flatten().filter(|v| *v == "C").count();
+        assert_eq!(sd_count, 50);
+        assert_eq!(c_count, 50);
+    }
+
+    #[test]
+    fn test_generate_population_matches_independently_verified_10x10_grid() {
+        // Verified by direct execution before this plan was written (see
+        // the plan's header) -- not hand-derived. Same fixture as
+        // notebook/test_sd_pd_simulation.py's and python/test_engine.py's
+        // identically-scoped tests -- all implementations must agree.
+        let mut sim = Simulation::new(10, 10, MOORE_8.to_vec(), 0, 0, 7).unwrap();
+        sim.generate_population(0.5, 0.5);
+
+        let expected_perspective: Vec<Vec<&str>> = vec![
+            vec!["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
+            vec!["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
+            vec!["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
+            vec!["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
+            vec!["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
+            vec!["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
+            vec!["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
+            vec!["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
+            vec!["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
+            vec!["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ];
+        let expected_strategy: Vec<Vec<&str>> = vec![
+            vec!["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
+            vec!["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
+            vec!["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
+            vec!["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
+            vec!["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
+            vec!["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
+            vec!["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
+            vec!["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
+            vec!["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
+            vec!["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+        ];
+        let to_strings = |grid: Vec<Vec<&str>>| -> Vec<Vec<String>> {
+            grid.into_iter().map(|row| row.into_iter().map(String::from).collect()).collect()
+        };
+        assert_eq!(sim.perspective_grid(), to_strings(expected_perspective));
+        assert_eq!(sim.strategy_grid(), to_strings(expected_strategy));
     }
 }
