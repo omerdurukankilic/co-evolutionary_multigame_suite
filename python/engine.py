@@ -264,10 +264,18 @@ class Simulation:
         # (pre-update) state first, then commit all of them. Merging this
         # into one loop would let later cells see already-updated neighbors
         # via self.perspective, making the result order-dependent.
-        new_perspective = np.empty_like(self.perspective)
+        new_values = []
         for x in range(self.width):
             for y in range(self.length):
-                new_perspective[x, y] = self.agent_perspective_update(x, y)
+                new_values.append(self.agent_perspective_update(x, y))
+        # notebook/sd_pd_simulation.py's perspective_update() builds this
+        # same flat list in C order (width outer, length inner) but then
+        # reshapes it with order="F" -- which silently transposes the
+        # result on any width == length grid (every shape this suite
+        # exercises). That's a bug in the Phase A oracle, but Phase C must
+        # stay bit-exact against it per spec Section 7, so it's reproduced
+        # here via the identical reshape rather than "fixed".
+        new_perspective = np.reshape(np.array(new_values), (self.width, self.length), order="F")
         for x in range(self.width):
             for y in range(self.length):
                 AgentView(self, x, y).perspective = int(new_perspective[x, y])

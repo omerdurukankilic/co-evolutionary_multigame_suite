@@ -8,8 +8,10 @@ Interface each backend must implement:
     run(input_spec: dict) -> dict  # same shape as a fixture's "expected" block,
                                      # or calls pytest.skip(...) if unavailable.
 """
+import numpy as np
 import pytest
 
+from engine import Simulation
 from oracle import run_case as _run_notebook_case
 
 
@@ -19,17 +21,37 @@ class NotebookBackend:
 
 
 class PythonBackend:
-    """Phase C's generic engine. Not implemented yet -- see spec Section 7.
-
-    Expected interface once Phase C exists: a `python/engine.py` module
-    exposing a `Simulation` class constructible with the same keyword
-    arguments as `notebook.sd_pd_simulation.SD_PD_Simulation`, plus a way to
-    set the initial agent state and run one iteration. Phase C's own plan
-    should either conform to this or update this backend (and this comment)
-    to match whatever interface it actually lands on.
+    """Phase C's generic engine (python/engine.py). Constructs a
+    Simulation with the fixture's grid/topology/mode/seed, loads its
+    initial perspective/strategy via set_state, runs one iteration, and
+    translates the SoA result back into this suite's fixture schema
+    (field4 = sd_game_count, field3_after_avg = sd_payoff_avg with its
+    NaN sentinel mapped to JSON null) -- the same translation
+    notebook/oracle.py does for the notebook backend.
     """
     def run(self, input_spec: dict) -> dict:
-        pytest.skip("Phase C's python/ engine does not exist yet")
+        sim = Simulation(
+            width=input_spec["width"],
+            length=input_spec["length"],
+            neighbors=input_spec["neighbors"],
+            perspective_mode=input_spec["perspective_mode"],
+            strategy_mode=input_spec["strategy_mode"],
+            seed=input_spec["seed"],
+        )
+        sim.set_state(input_spec["initial_perspective"], input_spec["initial_strategy"])
+        sim.iteration()
+
+        return {
+            "grid": sim.strategy_grid(),
+            "perspective": sim.perspective_grid(),
+            "field4": [[float(sim.sd_game_count[x, y]) for y in range(sim.length)]
+                       for x in range(sim.width)],
+            "field3_after_avg": [
+                [None if np.isnan(sim.sd_payoff_avg[x, y]) else float(sim.sd_payoff_avg[x, y])
+                 for y in range(sim.length)]
+                for x in range(sim.width)
+            ],
+        }
 
 
 class RustBackend:
