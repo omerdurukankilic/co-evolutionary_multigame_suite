@@ -295,3 +295,46 @@ def test_exploitative_mode_sets_strategy_directly_from_threshold():
     sim.total_payoff[0, 0] = 0.0  # prev_payoff=0 < ch -> C regardless of current strategy
     sim.strategy_update()
     assert sim.strategy[0, 0] == STRATEGY_C
+
+
+def test_perspective_update_discriminates_two_phase_vs_single_loop_commit():
+    # test_perspective_update_reads_pre_update_state_for_every_cell (above)
+    # uses a checkerboard fixture that's symmetric under the exact
+    # reordering an accidental single-loop "simplification" of
+    # perspective_update would introduce -- it would still pass even if
+    # perspective_update() committed each cell immediately instead of
+    # batching all commits after every cell is computed from pre-update
+    # state. This fixture is asymmetric by design: on a 5x5 Moore-8 grid
+    # (every cell's neighbor set is a genuinely different 8 cells, unlike
+    # 3x3 where every cell's neighbor set is "everyone else"), (0,0)'s 8
+    # original neighbors give it exactly pd_count=5 (>= the default
+    # majority_perspective_threshold=5), flipping SD->PD. (0,1) -- the very
+    # next cell in row-major iteration order -- has (0,0) as one of its own
+    # 8 neighbors, and its other 7 neighbors are pre-tuned to give it
+    # exactly pd_count=4 using (0,0)'s ORIGINAL (SD) value, one short of
+    # the threshold, but pd_count=5 (crossing the threshold) if it saw
+    # (0,0)'s already-updated (PD) value instead.
+    #
+    # Verified by actually running a deliberately-broken single-loop
+    # variant (write self.perspective[x, y] immediately inside the fill
+    # loop, instead of committing via a separate pass after the loop)
+    # against this exact fixture before finalizing these expected values:
+    # the buggy version produces perspective[0][1] == "PD", diverging from
+    # the correct two-phase result below.
+    sim = Simulation(width=5, length=5, neighbors=MOORE_8, perspective_mode=0, strategy_mode=1, seed=0)
+    perspective = [["SD"] * 5 for _ in range(5)]
+    for x, y in [(4, 0), (1, 0), (4, 1), (1, 1), (4, 4)]:
+        perspective[x][y] = "PD"
+    strategy = [["D"] * 5 for _ in range(5)]
+    sim.set_state(perspective, strategy)
+
+    sim.perspective_update()
+
+    expected = [
+        ["PD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+    ]
+    assert sim.perspective_grid() == expected

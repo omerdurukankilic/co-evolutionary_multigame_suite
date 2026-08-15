@@ -618,6 +618,59 @@ mod tests {
     }
 
     #[test]
+    fn test_perspective_update_discriminates_two_phase_vs_single_loop_commit() {
+        // test_perspective_update_reads_pre_update_state_for_every_cell
+        // (above) uses a checkerboard fixture that's symmetric under the
+        // exact reordering an accidental single-loop "simplification" of
+        // perspective_update would introduce -- it would still pass even
+        // if perspective_update() committed each cell immediately instead
+        // of batching all commits after every cell is computed from
+        // pre-update state. This fixture is asymmetric by design: on a
+        // 5x5 Moore-8 grid (every cell's neighbor set is a genuinely
+        // different 8 cells, unlike 3x3 where every cell's neighbor set is
+        // "everyone else"), (0,0)'s 8 original neighbors give it exactly
+        // pd_count=5 (>= the default MAJORITY_PERSPECTIVE_THRESHOLD=5),
+        // flipping SD->PD. (0,1) -- the very next cell in row-major
+        // iteration order -- has (0,0) as one of its own 8 neighbors, and
+        // its other 7 neighbors are pre-tuned to give it exactly
+        // pd_count=4 using (0,0)'s ORIGINAL (SD) value, one short of the
+        // threshold, but pd_count=5 (crossing the threshold) if it saw
+        // (0,0)'s already-updated (PD) value instead.
+        //
+        // Verified in Python (python/test_engine.py's identically-named
+        // test) by actually running a deliberately-broken single-loop
+        // variant against this exact fixture before finalizing these
+        // expected values: the buggy version produces perspective[0][1]
+        // == "PD", diverging from the correct two-phase result below. The
+        // same divergence logic applies here since this is a bit-exact
+        // port of the same algorithm -- confirmed by cross-checking this
+        // fixture's output through the sim-rs CLI against python/engine.py
+        // directly, both producing perspective[0][1] == "SD".
+        let mut sim = Simulation::new(5, 5, MOORE_8.to_vec(), 0, 1, 0).unwrap();
+        let mut perspective = vec![vec!["SD".to_string(); 5]; 5];
+        for &(x, y) in &[(4usize, 0usize), (1, 0), (4, 1), (1, 1), (4, 4)] {
+            perspective[x][y] = "PD".to_string();
+        }
+        let strategy = vec![vec!["D".to_string(); 5]; 5];
+        sim.set_state(&perspective, &strategy).unwrap();
+
+        sim.perspective_update();
+
+        let expected = vec![
+            vec!["PD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+        ];
+        let expected: Vec<Vec<String>> = expected
+            .into_iter()
+            .map(|row| row.into_iter().map(String::from).collect())
+            .collect();
+        assert_eq!(sim.perspective_grid(), expected);
+    }
+
+    #[test]
     fn test_full_iteration_matches_regular_fixture() {
         let mut sim = make_3x3_all_sd_simulation();
         sim.iteration();
