@@ -1,8 +1,8 @@
-"""Named backends the parity suite checks fixtures against. `notebook` is real
-today (wraps Phase A's oracle). `python` and `rust` are stubs that skip every
-case they're asked to run, via pytest.skip, until Phases C and D exist -- at
-that point, replace only this file's PythonBackend/RustBackend bodies with a
-real implementation; no test code changes.
+"""Named backends the parity suite checks fixtures against. `notebook` (Phase A's
+oracle) and `python` (Phase C's engine) are both real. `rust` is still a stub
+that skips every case it's asked to run, via pytest.skip, until Phase D exists
+-- at that point, replace only this file's RustBackend body with a real
+implementation; no test code changes.
 
 Interface each backend must implement:
     run(input_spec: dict) -> dict  # same shape as a fixture's "expected" block,
