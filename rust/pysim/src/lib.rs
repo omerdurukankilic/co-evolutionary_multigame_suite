@@ -70,6 +70,10 @@ impl Simulation {
         self.inner.c_play_percentage()
     }
 
+    fn population_stats(&self) -> (f64, f64, f64) {
+        self.inner.population_stats()
+    }
+
     #[getter]
     fn width(&self) -> usize {
         self.inner.width

@@ -353,6 +353,18 @@ impl Simulation {
             .collect()
     }
 
+    /// (sd_perspective_pct, c_strategy_pct, last_played_c_pct) -- matches
+    /// the original's current_stats() semantics. See
+    /// docs/superpowers/specs/2026-08-15-results-plotting-design.md
+    /// Section 1.
+    pub fn population_stats(&self) -> (f64, f64, f64) {
+        let total = (self.width * self.length) as f64;
+        let sd_count = self.perspective.iter().filter(|&&v| v == PERSPECTIVE_SD).count() as f64;
+        let c_count = self.strategy.iter().filter(|&&v| v == STRATEGY_C).count() as f64;
+        let last_played_c_pct = self.c_play_percentage().iter().sum::<f64>() / total;
+        (100.0 * sd_count / total, 100.0 * c_count / total, last_played_c_pct)
+    }
+
     fn agent_perspective_update(&self, x: usize, y: usize) -> u8 {
         let i = self.idx(x, y);
         let mut pd_count: u32 = if self.perspective[i] == PERSPECTIVE_PD { 1 } else { 0 };
@@ -945,5 +957,26 @@ mod tests {
         };
         assert_eq!(sim.perspective_grid(), to_strings(expected_perspective));
         assert_eq!(sim.strategy_grid(), to_strings(expected_strategy));
+    }
+
+    #[test]
+    fn test_population_stats_on_hand_set_3x3_grid() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 1, 1, 1).unwrap();
+        let perspective = vec![
+            vec!["SD".to_string(), "SD".to_string(), "SD".to_string()],
+            vec!["PD".to_string(), "PD".to_string(), "PD".to_string()],
+            vec!["PD".to_string(), "PD".to_string(), "PD".to_string()],
+        ];
+        let strategy = vec![
+            vec!["C".to_string(), "C".to_string(), "D".to_string()],
+            vec!["C".to_string(), "C".to_string(), "D".to_string()],
+            vec!["C".to_string(), "C".to_string(), "D".to_string()],
+        ];
+        sim.set_state(&perspective, &strategy).unwrap();
+        sim.c_play_count.fill(8); // /16 total_touches -> 50% every cell
+        let (sd_pct, c_pct, last_played_c_pct) = sim.population_stats();
+        assert!((sd_pct - 100.0 * 3.0 / 9.0).abs() < 1e-9);
+        assert!((c_pct - 100.0 * 6.0 / 9.0).abs() < 1e-9);
+        assert_eq!(last_played_c_pct, 50.0);
     }
 }
