@@ -153,11 +153,11 @@ ALL_CASES = {
                 ["D", "D", "C", "D", "D"],
             ],
             "perspective": [
+                ["SD", "SD", "SD", "SD", "PD"],
                 ["SD", "SD", "SD", "SD", "SD"],
                 ["SD", "SD", "SD", "SD", "SD"],
                 ["SD", "SD", "SD", "SD", "SD"],
                 ["SD", "SD", "SD", "SD", "SD"],
-                ["PD", "SD", "SD", "SD", "SD"],
             ],
             "field4": [
                 [2.0, 4.0, 4.0, 7.0, 2.0],

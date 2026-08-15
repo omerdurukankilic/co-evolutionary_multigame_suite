@@ -126,15 +126,17 @@ class SD_PD_Simulation:
         return "PD" if PD_count >= self.bs else "SD"
 
     def perspective_update(self):
-        new_perspectives = []
+        # Build a genuine 2D structure indexed the same way it's read --
+        # no reshape needed. (A prior version built a flat list in C order
+        # then reshaped with order="F", which silently transposed the
+        # result on any width==length grid -- a confirmed bug, fixed here.)
+        new_perspectives = [[None] * self.length for _ in range(self.width)]
         for i in range(self.width):
             for j in range(self.length):
-                new_perspectives.append(self.agent_perspective_update(i, j))
-        new_perspectives = np.reshape(np.array(new_perspectives),
-                                       (self.width, self.length), order="F")
+                new_perspectives[i][j] = self.agent_perspective_update(i, j)
         for i in range(self.width):
             for j in range(self.length):
-                self.agent_matrix[i, j, 1] = new_perspectives[i, j]
+                self.agent_matrix[i, j, 1] = new_perspectives[i][j]
 
     def strategy_update(self):
         for i in range(self.width):
