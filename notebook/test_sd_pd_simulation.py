@@ -134,3 +134,44 @@ def test_two_runs_with_different_seeds_produce_different_output():
     sim_b.iteration()
 
     assert not np.array_equal(sim_a.agent_matrix, sim_b.agent_matrix)
+
+
+def test_perspective_update_does_not_transpose_grid():
+    # Regression test for a third bug found while wiring Phase C's parity
+    # harness: perspective_update() used to build its per-cell results in
+    # row-major order but reshape them with order="F", which silently
+    # transposed the committed grid on any width==length board. This
+    # reuses tests/parity/`s von_neumann4_5x5_fermi_conservative_seed3
+    # fixture -- an asymmetric strategy grid, so
+    # agent_perspective_update(i,j) is not guaranteed to equal
+    # agent_perspective_update(j,i) -- and pins the correct (non-transposed)
+    # expected perspective grid, independently re-derived by tracing
+    # agent_perspective_update(i,j) for each cell directly (not just
+    # re-running the buggy code and recording whatever it produced).
+    width, length = 5, 5
+    neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+    sim = SD_PD_Simulation(width=width, length=length, neighbors=neighbors,
+                            perspective_mode=1, strategy_mode=1, seed=3)
+    agent_matrix = []
+    for i in range(width * length):
+        agent_matrix.append([i, "SD", "D", -1, 0, 0, 0])
+    agent_matrix = np.reshape(np.array(agent_matrix), (width, length, 7), order="F")
+    initial_perspective = [["PD" if (r + c) % 2 == 0 else "SD" for c in range(5)] for r in range(5)]
+    initial_strategy = [["C" if (r * 5 + c) % 3 == 0 else "D" for c in range(5)] for r in range(5)]
+    for r in range(width):
+        for c in range(length):
+            agent_matrix[r, c, 1] = initial_perspective[r][c]
+            agent_matrix[r, c, 2] = initial_strategy[r][c]
+    sim.agent_matrix = agent_matrix
+
+    sim.iteration()
+
+    expected_perspective = [
+        ["SD", "SD", "SD", "SD", "PD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "SD", "SD", "SD"],
+    ]
+    actual_perspective = [[str(sim.agent_matrix[r, c, 1]) for c in range(length)] for r in range(width)]
+    assert actual_perspective == expected_perspective

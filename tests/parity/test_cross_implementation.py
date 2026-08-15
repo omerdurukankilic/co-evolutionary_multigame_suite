@@ -17,3 +17,14 @@ def test_backend_matches_fixture(backend_name, fixture_path):
         fixture = json.load(f)
     actual = backend.run(fixture["input"])
     assert actual == fixture["expected"]
+
+
+def test_python_engine_uses_its_own_rng_module_not_notebooks():
+    # tests/parity/ puts both notebook/ and python/ on sys.path at once,
+    # and both directories have a module literally named rng.py -- a bare
+    # `import rng` inside engine.py would risk silently resolving to
+    # whichever one was cached first under sys.modules['rng']. engine.py
+    # avoids this via an explicit file-path import (see its top-of-file
+    # comment); this test pins that it's actually python/'s own copy.
+    from engine import _rng_module
+    assert Path(_rng_module.__file__).resolve().parent.name == "python"

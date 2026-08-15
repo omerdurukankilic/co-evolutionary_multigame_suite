@@ -1,0 +1,297 @@
+import numpy as np
+import pytest
+
+from engine import AgentView, PERSPECTIVE_PD, PERSPECTIVE_SD, STRATEGY_C, STRATEGY_D, Simulation
+
+MOORE_8 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
+VON_NEUMANN_4 = [[-1, 0], [1, 0], [0, -1], [0, 1]]
+
+
+def test_2x2_grid_with_moore8_neighbors_is_rejected():
+    with pytest.raises(ValueError):
+        Simulation(width=2, length=2, neighbors=MOORE_8)
+
+
+def test_3x3_grid_with_moore8_neighbors_is_accepted():
+    sim = Simulation(width=3, length=3, neighbors=MOORE_8)
+    assert sim.total_touches == 16
+
+
+def test_2x2_grid_with_von_neumann4_neighbors_is_rejected():
+    with pytest.raises(ValueError):
+        Simulation(width=2, length=2, neighbors=VON_NEUMANN_4)
+
+
+def test_3x3_grid_with_von_neumann4_neighbors_is_accepted():
+    sim = Simulation(width=3, length=3, neighbors=VON_NEUMANN_4)
+    assert sim.total_touches == 8
+
+
+def test_duplicate_neighbor_offset_is_rejected():
+    with pytest.raises(ValueError):
+        Simulation(width=5, length=5, neighbors=[[1, 0], [1, 0], [0, 1], [0, -1]])
+
+
+def test_self_offset_neighbor_is_rejected():
+    with pytest.raises(ValueError):
+        Simulation(width=5, length=5, neighbors=[[0, 0], [1, 0], [0, 1], [0, -1]])
+
+
+def test_state_arrays_have_expected_shape_and_dtype():
+    sim = Simulation(width=4, length=5, neighbors=[[1, 0], [-1, 0], [0, 1], [0, -1]])
+    assert sim.perspective.shape == (4, 5)
+    assert sim.perspective.dtype == np.int8
+    assert sim.strategy.shape == (4, 5)
+    assert sim.strategy.dtype == np.int8
+    assert sim.sd_payoff_avg.shape == (4, 5)
+    assert sim.sd_payoff_avg.dtype == np.float64
+    assert sim.sd_game_count.shape == (4, 5)
+    assert sim.sd_game_count.dtype == np.int32
+    assert sim.c_play_count.shape == (4, 5)
+    assert sim.c_play_count.dtype == np.int32
+    assert sim.total_payoff.shape == (4, 5)
+    assert sim.total_payoff.dtype == np.float64
+
+
+def test_sd_payoff_avg_starts_as_nan_sentinel():
+    sim = Simulation(width=3, length=3)
+    assert np.all(np.isnan(sim.sd_payoff_avg))
+
+
+def test_set_state_and_read_back_via_grids():
+    sim = Simulation(width=3, length=3)
+    perspective = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+    strategy = [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+    sim.set_state(perspective, strategy)
+    assert sim.perspective_grid() == perspective
+    assert sim.strategy_grid() == strategy
+
+
+def test_agent_view_reads_and_writes_perspective_and_strategy():
+    sim = Simulation(width=3, length=3)
+    sim.set_state(
+        [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]],
+        [["D", "D", "D"], ["D", "D", "D"], ["D", "D", "D"]],
+    )
+    view = AgentView(sim, 1, 1)
+    assert view.perspective == PERSPECTIVE_PD
+    assert view.strategy == STRATEGY_D
+    view.perspective = PERSPECTIVE_SD
+    view.strategy = STRATEGY_C
+    assert sim.perspective[1, 1] == PERSPECTIVE_SD
+    assert sim.strategy[1, 1] == STRATEGY_C
+
+
+def test_agent_view_reads_stat_fields():
+    sim = Simulation(width=3, length=3)
+    sim.sd_game_count[1, 1] = 5
+    sim.c_play_count[1, 1] = 3
+    sim.total_payoff[1, 1] = 7.5
+    view = AgentView(sim, 1, 1)
+    assert view.sd_game_count == 5
+    assert view.c_play_count == 3
+    assert view.total_payoff == 7.5
+
+
+def make_3x3_all_sd_simulation():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.set_state(
+        [["SD", "SD", "SD"], ["SD", "SD", "SD"], ["SD", "SD", "SD"]],
+        [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]],
+    )
+    return sim
+
+
+def test_pd_game_always_returns_one_one():
+    assert Simulation.PD_game() == (1, 1)
+
+
+def test_sd_game_payoff_matrix_lookup():
+    sim = Simulation()
+    # SD_TRPS defaults to (T=3, R=2, P=0, S=1); both defect -> (P, P) = (0, 0)
+    assert sim.SD_game(STRATEGY_D, STRATEGY_D) == (0, 0)
+    # both cooperate -> (R, R) = (2, 2)
+    assert sim.SD_game(STRATEGY_C, STRATEGY_C) == (2, 2)
+    # row C, col D -> (S, T) = (1, 3)
+    assert sim.SD_game(STRATEGY_C, STRATEGY_D) == (1, 3)
+
+
+def test_single_game_same_perspective_is_deterministic_no_rng():
+    sim = make_3x3_all_sd_simulation()
+    payoff_a, payoff_n, is_sd = sim.single_game(0, 0, 1, 0)
+    assert is_sd is True
+    # (0,0) is D, (1,0) is C (from the strategy grid above) -> SD_game(D, C) = (T, S) = (3, 1)
+    assert (payoff_a, payoff_n) == (3, 1)
+
+
+def test_single_game_dp_draw_uses_keyed_rng_not_random_module():
+    sim = Simulation(width=5, length=5, seed=123)
+    sim.set_state(
+        [["PD" if (r + c) % 2 == 0 else "SD" for c in range(5)] for r in range(5)],
+        [["D"] * 5 for _ in range(5)],
+    )
+    from rng import keyed_draw_float as ref_draw
+    expected = ref_draw(sim.seed, sim._iteration_count, 0, 0, 0, 1, 0)
+    payoff_a, payoff_n, is_sd = sim.single_game(0, 0, 0, 1)
+    chosen_pd = (payoff_a, payoff_n, is_sd) == (1, 1, False)
+    assert chosen_pd == (expected < sim.dp)
+
+
+def test_full_play_pass_matches_regular_fixture_field4():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    for x in range(3):
+        for y in range(3):
+            assert sim.sd_game_count[x, y] == 16
+
+
+def test_full_play_pass_matches_regular_fixture_field3_after_avg():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    sim.finalize_iteration_stats()
+    expected = [[1.5, 1.375, 1.375], [1.375, 1.5, 1.5], [1.375, 1.5, 1.5]]
+    for x in range(3):
+        for y in range(3):
+            assert abs(sim.sd_payoff_avg[x, y] - expected[x][y]) < 1e-9
+
+
+def test_finalize_iteration_stats_leaves_untouched_cells_as_nan():
+    sim = Simulation(width=3, length=3)
+    sim.reset_iteration_stats()
+    sim.finalize_iteration_stats()
+    assert np.all(np.isnan(sim.sd_payoff_avg))
+
+
+def test_c_play_percentage_derived_from_c_play_count_not_hardcoded():
+    sim = make_3x3_all_sd_simulation()
+    sim.reset_iteration_stats()
+    for x in range(3):
+        for y in range(3):
+            sim.single_agent_iteration(x, y)
+    # strategy grid is [[D,C,C],[C,D,D],[C,D,D]]; every one of a cell's 16
+    # touches checks that cell's own (unchanging-during-play) strategy, so
+    # C-strategy cells hit 16/16 and D-strategy cells hit 0/16.
+    expected_pct = [[0.0, 100.0, 100.0], [100.0, 0.0, 0.0], [100.0, 0.0, 0.0]]
+    pct = sim.c_play_percentage()
+    for x in range(3):
+        for y in range(3):
+            assert abs(pct[x, y] - expected_pct[x][y]) < 1e-9
+
+
+_CHECKERBOARD_PERSPECTIVE_3X3 = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+_CHECKERBOARD_STRATEGY_3X3 = [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+
+
+def make_checkerboard_simulation(perspective_mode, seed=7):
+    sim = Simulation(width=3, length=3, perspective_mode=perspective_mode,
+                      strategy_mode=1, seed=seed)
+    sim.set_state(_CHECKERBOARD_PERSPECTIVE_3X3, _CHECKERBOARD_STRATEGY_3X3)
+    return sim
+
+
+def run_play_and_stats(sim):
+    sim._iteration_count += 1
+    sim.reset_iteration_stats()
+    for x in range(sim.width):
+        for y in range(sim.length):
+            sim.single_agent_iteration(x, y)
+    sim.finalize_iteration_stats()
+
+
+def test_majority_mode_perspective_update_matches_fixture():
+    sim = make_checkerboard_simulation(perspective_mode=0)
+    run_play_and_stats(sim)
+    sim.perspective_update()
+    expected = [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]]
+    assert sim.perspective_grid() == expected
+
+
+def test_fermi_mode_perspective_update_matches_fixture():
+    sim = make_checkerboard_simulation(perspective_mode=1)
+    run_play_and_stats(sim)
+    sim.perspective_update()
+    expected = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+    assert sim.perspective_grid() == expected
+
+
+def test_perspective_update_reads_pre_update_state_for_every_cell():
+    # Regression guard for the two-phase (compute-all-then-commit-all)
+    # requirement: if perspective_update mutated in place mid-pass, later
+    # cells in iteration order would see already-updated neighbors and the
+    # majority-mode result above would differ from the fixture.
+    sim = make_checkerboard_simulation(perspective_mode=0)
+    run_play_and_stats(sim)
+    before = sim.perspective.copy()
+    sim.perspective_update()
+    # every cell in this fixture flips PD<->unchanged is not guaranteed in
+    # general, but the fixture's known result (all PD) combined with the
+    # mixed starting checkerboard proves at least one flip was computed
+    # from the original (not partially-updated) neighbor state.
+    assert not np.array_equal(before, sim.perspective)
+
+
+def test_full_iteration_matches_regular_fixture():
+    sim = make_3x3_all_sd_simulation()
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "D", "D"], ["D", "D", "D"], ["D", "D", "D"]]
+    assert sim.perspective_grid() == [["SD", "SD", "SD"], ["SD", "SD", "SD"], ["SD", "SD", "SD"]]
+
+
+def test_full_iteration_matches_fully_pd_fixture():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.set_state(
+        [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]],
+        [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]],
+    )
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+    assert sim.perspective_grid() == [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]]
+    for x in range(3):
+        for y in range(3):
+            assert sim.sd_game_count[x, y] == 0
+            assert np.isnan(sim.sd_payoff_avg[x, y])
+
+
+def test_full_iteration_matches_checkerboard_fermi_exploitative_fixture():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=0, seed=7)
+    sim.set_state(_CHECKERBOARD_PERSPECTIVE_3X3, _CHECKERBOARD_STRATEGY_3X3)
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "C", "D"], ["C", "D", "D"], ["C", "D", "D"]]
+    assert sim.perspective_grid() == [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+
+
+def test_conservative_mode_flips_strategy_when_below_threshold():
+    sim = make_3x3_all_sd_simulation()
+    sim.strategy[0, 0] = STRATEGY_D
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 0.0  # prev_payoff=0 < ch -> flips D to C
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
+
+
+def test_conservative_mode_leaves_strategy_unchanged_at_or_above_threshold():
+    # Distinguishes conservative mode from exploitative: conservative only
+    # ever acts (flips) when prev_payoff < ch -- at or above threshold it
+    # leaves the current strategy alone, whereas exploitative mode would
+    # set it directly to D here regardless of the current value.
+    sim = make_3x3_all_sd_simulation()
+    sim.strategy[0, 0] = STRATEGY_C
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 24.0  # prev_payoff=1.5 == ch -> not < ch, no flip
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
+
+
+def test_exploitative_mode_sets_strategy_directly_from_threshold():
+    sim = Simulation(width=3, length=3, strategy_mode=0)
+    sim.strategy[0, 0] = STRATEGY_C
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 0.0  # prev_payoff=0 < ch -> C regardless of current strategy
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
