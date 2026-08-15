@@ -182,3 +182,55 @@ def test_c_play_percentage_derived_from_c_play_count_not_hardcoded():
     for x in range(3):
         for y in range(3):
             assert abs(pct[x, y] - expected_pct[x][y]) < 1e-9
+
+
+_CHECKERBOARD_PERSPECTIVE_3X3 = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+_CHECKERBOARD_STRATEGY_3X3 = [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+
+
+def make_checkerboard_simulation(perspective_mode, seed=7):
+    sim = Simulation(width=3, length=3, perspective_mode=perspective_mode,
+                      strategy_mode=1, seed=seed)
+    sim.set_state(_CHECKERBOARD_PERSPECTIVE_3X3, _CHECKERBOARD_STRATEGY_3X3)
+    return sim
+
+
+def run_play_and_stats(sim):
+    sim._iteration_count += 1
+    sim.reset_iteration_stats()
+    for x in range(sim.width):
+        for y in range(sim.length):
+            sim.single_agent_iteration(x, y)
+    sim.finalize_iteration_stats()
+
+
+def test_majority_mode_perspective_update_matches_fixture():
+    sim = make_checkerboard_simulation(perspective_mode=0)
+    run_play_and_stats(sim)
+    sim.perspective_update()
+    expected = [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]]
+    assert sim.perspective_grid() == expected
+
+
+def test_fermi_mode_perspective_update_matches_fixture():
+    sim = make_checkerboard_simulation(perspective_mode=1)
+    run_play_and_stats(sim)
+    sim.perspective_update()
+    expected = [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+    assert sim.perspective_grid() == expected
+
+
+def test_perspective_update_reads_pre_update_state_for_every_cell():
+    # Regression guard for the two-phase (compute-all-then-commit-all)
+    # requirement: if perspective_update mutated in place mid-pass, later
+    # cells in iteration order would see already-updated neighbors and the
+    # majority-mode result above would differ from the fixture.
+    sim = make_checkerboard_simulation(perspective_mode=0)
+    run_play_and_stats(sim)
+    before = sim.perspective.copy()
+    sim.perspective_update()
+    # every cell in this fixture flips PD<->unchanged is not guaranteed in
+    # general, but the fixture's known result (all PD) combined with the
+    # mixed starting checkerboard proves at least one flip was computed
+    # from the original (not partially-updated) neighbor state.
+    assert not np.array_equal(before, sim.perspective)

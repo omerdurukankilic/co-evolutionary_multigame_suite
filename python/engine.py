@@ -230,3 +230,40 @@ class Simulation:
 
     def c_play_percentage(self):
         return (self.c_play_count / self.total_touches) * 100
+
+    def agent_perspective_update(self, x, y):
+        view = AgentView(self, x, y)
+        pd_count = 1 if view.perspective == PERSPECTIVE_PD else 0
+
+        if self.pers_mode == 0:
+            for x_n, y_n in self.neighbor_coords(x, y):
+                if self.perspective[x_n, y_n] == PERSPECTIVE_PD:
+                    pd_count += 1
+        elif self.pers_mode == 1:
+            for x_n, y_n in self.neighbor_coords(x, y):
+                neighbor = AgentView(self, x_n, y_n)
+                if view.perspective == neighbor.perspective:
+                    if neighbor.perspective == PERSPECTIVE_PD:
+                        pd_count += 1
+                else:
+                    diff = view.total_payoff - neighbor.total_payoff
+                    norm_diff = (diff - self.min_payoff) / (self.max_payoff - self.min_payoff)
+                    weight = 1 / (1 + np.exp(norm_diff / self.K))
+                    draw = keyed_draw_float(self.seed, self._iteration_count, x, y, x_n, y_n, 1)
+                    if draw < weight:
+                        if neighbor.perspective == PERSPECTIVE_PD:
+                            pd_count += 1
+                    else:
+                        if view.perspective == PERSPECTIVE_PD:
+                            pd_count += 1
+
+        return PERSPECTIVE_PD if pd_count >= self.bs else PERSPECTIVE_SD
+
+    def perspective_update(self):
+        new_perspective = np.empty_like(self.perspective)
+        for x in range(self.width):
+            for y in range(self.length):
+                new_perspective[x, y] = self.agent_perspective_update(x, y)
+        for x in range(self.width):
+            for y in range(self.length):
+                AgentView(self, x, y).perspective = int(new_perspective[x, y])
