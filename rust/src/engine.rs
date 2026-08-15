@@ -1,0 +1,245 @@
+//! Generic SD/PD co-evolution engine (Phase D).
+//!
+//! Flat-indexed, structure-of-arrays state representation, ported from
+//! python/engine.py's Simulation class -- same method names, same call
+//! structure, same RNG call sites and key parts, so it is bit-exact
+//! against the Python engine and the notebook oracle for the same seed.
+//!
+//! One intentional divergence from Python, per
+//! docs/superpowers/specs/2026-08-13-simulation-engine-rewrite-design.md
+//! Section 8: Rust's borrow checker won't allow a read-capable "view" and
+//! a mutation to coexist, so there is no AgentView-equivalent struct.
+//! Per-agent reads go through small `&self` accessor methods that return
+//! owned Copy values (no borrow held), and per-agent writes go directly
+//! through the backing Vec via its flat index.
+
+use crate::rng::keyed_draw_float;
+
+pub const PERSPECTIVE_PD: u8 = 0;
+pub const PERSPECTIVE_SD: u8 = 1;
+pub const STRATEGY_D: u8 = 0;
+pub const STRATEGY_C: u8 = 1;
+
+// Matches python/engine.py's hardcoded defaults for the notebook
+// parameters no fixture varies -- see this plan's Architecture note.
+const SD_TRPS: [i64; 4] = [3, 2, 0, 1]; // T, R, P, S
+const DRAW_PD_PROB: f64 = 0.5;
+const MAJORITY_PERSPECTIVE_THRESHOLD: u32 = 5;
+const STOCHASTIC_NOISE: f64 = 0.1;
+
+pub struct Simulation {
+    pub width: usize,
+    pub length: usize,
+    neighbors: Vec<(i64, i64)>,
+    perspective_mode: u8,
+    strategy_mode: u8,
+    seed: u64,
+    iteration_count: u64,
+
+    sd_payoff_matrix: [[[i64; 2]; 2]; 2],
+    total_touches: u32,
+    min_payoff: f64,
+    max_payoff: f64,
+    e_payoff_sd: f64,
+    e_payoff_pd: f64,
+
+    perspective: Vec<u8>,
+    strategy: Vec<u8>,
+    sd_payoff_avg: Vec<f64>,
+    sd_game_count: Vec<u32>,
+    c_play_count: Vec<u32>,
+    total_payoff: Vec<f64>,
+}
+
+fn validate_neighbors(neighbors: &[(i64, i64)], width: usize, length: usize) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for &offset in neighbors {
+        if !seen.insert(offset) {
+            return Err(format!("neighbors contains duplicate offsets: {:?}", neighbors));
+        }
+    }
+    if neighbors.contains(&(0, 0)) {
+        return Err("neighbors must not contain a (0, 0) self-offset".to_string());
+    }
+
+    let width_i = width as i64;
+    let length_i = length as i64;
+    let reduced: Vec<(i64, i64)> = neighbors
+        .iter()
+        .map(|&(dx, dy)| (dx.rem_euclid(width_i), dy.rem_euclid(length_i)))
+        .collect();
+    if reduced.contains(&(0, 0)) {
+        return Err(format!(
+            "grid too small for neighbors {:?}: an offset reduces to (0, 0) modulo ({}, {})",
+            neighbors, width, length
+        ));
+    }
+    let mut reduced_seen = std::collections::HashSet::new();
+    for &r in &reduced {
+        if !reduced_seen.insert(r) {
+            return Err(format!(
+                "grid too small for neighbors {:?}: two offsets alias modulo ({}, {})",
+                neighbors, width, length
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Simulation {
+    pub fn new(
+        width: usize,
+        length: usize,
+        neighbors: Vec<(i64, i64)>,
+        perspective_mode: u8,
+        strategy_mode: u8,
+        seed: u64,
+    ) -> Result<Self, String> {
+        validate_neighbors(&neighbors, width, length)?;
+
+        let sd_payoff_matrix = [
+            [[SD_TRPS[2], SD_TRPS[2]], [SD_TRPS[0], SD_TRPS[3]]],
+            [[SD_TRPS[3], SD_TRPS[0]], [SD_TRPS[1], SD_TRPS[1]]],
+        ];
+        let total_touches = (2 * neighbors.len()) as u32;
+        // The matrix's entries are exactly the 4 SD_TRPS values (each
+        // appearing once or twice), so its min/max equal SD_TRPS's min/max.
+        let matrix_min = *SD_TRPS.iter().min().unwrap() as f64;
+        let matrix_max = *SD_TRPS.iter().max().unwrap() as f64;
+        let min_payoff = matrix_min * total_touches as f64;
+        let max_payoff = matrix_max * total_touches as f64;
+        let e_payoff_sd = SD_TRPS.iter().sum::<i64>() as f64 / 4.0;
+        let e_payoff_pd = 1.0; // intentionally a bare literal -- see spec Section 2
+
+        let n = width * length;
+        Ok(Simulation {
+            width,
+            length,
+            neighbors,
+            perspective_mode,
+            strategy_mode,
+            seed,
+            iteration_count: 0,
+            sd_payoff_matrix,
+            total_touches,
+            min_payoff,
+            max_payoff,
+            e_payoff_sd,
+            e_payoff_pd,
+            perspective: vec![PERSPECTIVE_SD; n],
+            strategy: vec![STRATEGY_D; n],
+            sd_payoff_avg: vec![f64::NAN; n],
+            sd_game_count: vec![0; n],
+            c_play_count: vec![0; n],
+            total_payoff: vec![0.0; n],
+        })
+    }
+
+    fn idx(&self, x: usize, y: usize) -> usize {
+        x * self.length + y
+    }
+
+    pub fn set_state(&mut self, perspective: &[Vec<String>], strategy: &[Vec<String>]) {
+        for x in 0..self.width {
+            for y in 0..self.length {
+                let i = self.idx(x, y);
+                self.perspective[i] = match perspective[x][y].as_str() {
+                    "PD" => PERSPECTIVE_PD,
+                    "SD" => PERSPECTIVE_SD,
+                    other => panic!("invalid perspective {other:?} at ({x},{y})"),
+                };
+                self.strategy[i] = match strategy[x][y].as_str() {
+                    "D" => STRATEGY_D,
+                    "C" => STRATEGY_C,
+                    other => panic!("invalid strategy {other:?} at ({x},{y})"),
+                };
+            }
+        }
+    }
+
+    pub fn perspective_grid(&self) -> Vec<Vec<String>> {
+        (0..self.width)
+            .map(|x| {
+                (0..self.length)
+                    .map(|y| {
+                        let v = self.perspective[self.idx(x, y)];
+                        (if v == PERSPECTIVE_PD { "PD" } else { "SD" }).to_string()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    pub fn strategy_grid(&self) -> Vec<Vec<String>> {
+        (0..self.width)
+            .map(|x| {
+                (0..self.length)
+                    .map(|y| {
+                        let v = self.strategy[self.idx(x, y)];
+                        (if v == STRATEGY_C { "C" } else { "D" }).to_string()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MOORE_8: [(i64, i64); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+    const VON_NEUMANN_4: [(i64, i64); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+
+    #[test]
+    fn test_2x2_grid_with_moore8_neighbors_is_rejected() {
+        assert!(Simulation::new(2, 2, MOORE_8.to_vec(), 0, 0, 0).is_err());
+    }
+
+    #[test]
+    fn test_3x3_grid_with_moore8_neighbors_is_accepted() {
+        let sim = Simulation::new(3, 3, MOORE_8.to_vec(), 0, 0, 0).unwrap();
+        assert_eq!(sim.total_touches, 16);
+    }
+
+    #[test]
+    fn test_2x2_grid_with_von_neumann4_neighbors_is_rejected() {
+        assert!(Simulation::new(2, 2, VON_NEUMANN_4.to_vec(), 0, 0, 0).is_err());
+    }
+
+    #[test]
+    fn test_3x3_grid_with_von_neumann4_neighbors_is_accepted() {
+        let sim = Simulation::new(3, 3, VON_NEUMANN_4.to_vec(), 0, 0, 0).unwrap();
+        assert_eq!(sim.total_touches, 8);
+    }
+
+    #[test]
+    fn test_duplicate_neighbor_offset_is_rejected() {
+        let neighbors = vec![(1, 0), (1, 0), (0, 1), (0, -1)];
+        assert!(Simulation::new(5, 5, neighbors, 0, 0, 0).is_err());
+    }
+
+    #[test]
+    fn test_self_offset_neighbor_is_rejected() {
+        let neighbors = vec![(0, 0), (1, 0), (0, 1), (0, -1)];
+        assert!(Simulation::new(5, 5, neighbors, 0, 0, 0).is_err());
+    }
+
+    #[test]
+    fn test_set_state_and_read_back_via_grids() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 1, 1, 0).unwrap();
+        let perspective = vec![
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+            vec!["SD".to_string(), "PD".to_string(), "SD".to_string()],
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+        ];
+        let strategy = vec![
+            vec!["D".to_string(), "C".to_string(), "C".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+        ];
+        sim.set_state(&perspective, &strategy);
+        assert_eq!(sim.perspective_grid(), perspective);
+        assert_eq!(sim.strategy_grid(), strategy);
+    }
+}
