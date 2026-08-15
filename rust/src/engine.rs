@@ -45,7 +45,7 @@ pub struct Simulation {
 
     perspective: Vec<u8>,
     strategy: Vec<u8>,
-    sd_payoff_avg: Vec<f64>,
+    sd_payoff_avg: Vec<f64>, // running sum during play; becomes a true average only after finalize_iteration_stats()
     sd_game_count: Vec<u32>,
     c_play_count: Vec<u32>,
     total_payoff: Vec<f64>,
@@ -265,8 +265,8 @@ impl Simulation {
     }
 
     fn single_agent_iteration(&mut self, x: usize, y: usize) {
-        let offsets = self.neighbors.clone();
-        for (dx, dy) in offsets {
+        for i in 0..self.neighbors.len() {
+            let (dx, dy) = self.neighbors[i];
             self.play_and_update(x, y, dx, dy);
         }
     }
