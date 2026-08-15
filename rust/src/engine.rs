@@ -139,22 +139,23 @@ impl Simulation {
         x * self.length + y
     }
 
-    pub fn set_state(&mut self, perspective: &[Vec<String>], strategy: &[Vec<String>]) {
+    pub fn set_state(&mut self, perspective: &[Vec<String>], strategy: &[Vec<String>]) -> Result<(), String> {
         for x in 0..self.width {
             for y in 0..self.length {
                 let i = self.idx(x, y);
                 self.perspective[i] = match perspective[x][y].as_str() {
                     "PD" => PERSPECTIVE_PD,
                     "SD" => PERSPECTIVE_SD,
-                    other => panic!("invalid perspective {other:?} at ({x},{y})"),
+                    other => return Err(format!("invalid perspective {other:?} at ({x},{y})")),
                 };
                 self.strategy[i] = match strategy[x][y].as_str() {
                     "D" => STRATEGY_D,
                     "C" => STRATEGY_C,
-                    other => panic!("invalid strategy {other:?} at ({x},{y})"),
+                    other => return Err(format!("invalid strategy {other:?} at ({x},{y})")),
                 };
             }
         }
+        Ok(())
     }
 
     pub fn perspective_grid(&self) -> Vec<Vec<String>> {
@@ -238,7 +239,7 @@ mod tests {
             vec!["C".to_string(), "D".to_string(), "D".to_string()],
             vec!["C".to_string(), "D".to_string(), "D".to_string()],
         ];
-        sim.set_state(&perspective, &strategy);
+        sim.set_state(&perspective, &strategy).unwrap();
         assert_eq!(sim.perspective_grid(), perspective);
         assert_eq!(sim.strategy_grid(), strategy);
     }
