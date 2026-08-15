@@ -430,3 +430,16 @@ def test_generate_population_rejects_beta_out_of_range():
     sim = Simulation(width=4, length=4, alpha=0.5, beta=1.5, seed=1)
     with pytest.raises(ValueError):
         sim.generate_population()
+
+
+def test_population_stats_on_hand_set_3x3_grid():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.set_state(
+        [["SD", "SD", "SD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]],
+        [["C", "C", "D"], ["C", "C", "D"], ["C", "C", "D"]],
+    )
+    sim.c_play_count[:] = [[8, 8, 8], [8, 8, 8], [8, 8, 8]]  # /16 total_touches -> 50% every cell
+    sd_pct, c_pct, last_played_c_pct = sim.population_stats()
+    assert sd_pct == pytest.approx(100.0 * 3 / 9)
+    assert c_pct == pytest.approx(100.0 * 6 / 9)
+    assert last_played_c_pct == 50.0

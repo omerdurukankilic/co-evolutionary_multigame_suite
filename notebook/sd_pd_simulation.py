@@ -239,3 +239,27 @@ class SD_PD_Simulation:
 
         self.perspective_update()
         self.strategy_update()
+
+    def perspective_grid(self):
+        return [[str(self.agent_matrix[x, y, 1]) for y in range(self.length)] for x in range(self.width)]
+
+    def strategy_grid(self):
+        return [[str(self.agent_matrix[x, y, 2]) for y in range(self.length)] for x in range(self.width)]
+
+    def population_stats(self):
+        """(sd_perspective_pct, c_strategy_pct, last_played_c_pct) --
+        matches the original's current_stats() semantics. See
+        docs/superpowers/specs/2026-08-15-results-plotting-design.md
+        Section 1."""
+        sd_count = 0
+        c_count = 0
+        last_c_sum = 0.0
+        for i in range(self.width):
+            for j in range(self.length):
+                if self.agent_matrix[i, j, 1] == "SD":
+                    sd_count += 1
+                if self.agent_matrix[i, j, 2] == "C":
+                    c_count += 1
+                last_c_sum += float(self.agent_matrix[i, j, 5])
+        total = self.width * self.length
+        return (100.0 * sd_count / total, 100.0 * c_count / total, last_c_sum / total)

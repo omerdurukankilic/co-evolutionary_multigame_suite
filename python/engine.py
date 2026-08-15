@@ -257,6 +257,17 @@ class Simulation:
     def c_play_percentage(self):
         return (self.c_play_count / self.total_touches) * 100
 
+    def population_stats(self):
+        """(sd_perspective_pct, c_strategy_pct, last_played_c_pct) --
+        matches the original's current_stats() semantics. See
+        docs/superpowers/specs/2026-08-15-results-plotting-design.md
+        Section 1."""
+        total = self.width * self.length
+        sd_pct = 100.0 * int(np.count_nonzero(self.perspective == PERSPECTIVE_SD)) / total
+        c_pct = 100.0 * int(np.count_nonzero(self.strategy == STRATEGY_C)) / total
+        last_played_c_pct = float(np.mean(self.c_play_percentage()))
+        return (sd_pct, c_pct, last_played_c_pct)
+
     def agent_perspective_update(self, x, y):
         view = AgentView(self, x, y)
         pd_count = 1 if view.perspective == PERSPECTIVE_PD else 0

@@ -235,3 +235,26 @@ def test_agent_matrix_init_rejects_beta_out_of_range():
     sim = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=1.5, seed=1)
     with pytest.raises(ValueError):
         sim.agent_matrix_init()
+
+
+def test_population_stats_on_hand_set_3x3_grid():
+    sim = SD_PD_Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.agent_matrix = np.array([
+        [[0, "SD", "C", -1, 0, 50.0, 0], [1, "SD", "C", -1, 0, 50.0, 0], [2, "SD", "D", -1, 0, 50.0, 0]],
+        [[3, "PD", "C", -1, 0, 50.0, 0], [4, "PD", "C", -1, 0, 50.0, 0], [5, "PD", "D", -1, 0, 50.0, 0]],
+        [[6, "PD", "C", -1, 0, 50.0, 0], [7, "PD", "C", -1, 0, 50.0, 0], [8, "PD", "D", -1, 0, 50.0, 0]],
+    ], dtype=object)
+    sd_pct, c_pct, last_played_c_pct = sim.population_stats()
+    assert sd_pct == pytest.approx(100.0 * 3 / 9)
+    assert c_pct == pytest.approx(100.0 * 6 / 9)
+    assert last_played_c_pct == 50.0
+
+
+def test_perspective_grid_and_strategy_grid_read_back_agent_matrix():
+    sim = SD_PD_Simulation(width=2, length=2, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.agent_matrix = np.array([
+        [[0, "SD", "C", -1, 0, 0, 0], [1, "PD", "D", -1, 0, 0, 0]],
+        [[2, "PD", "C", -1, 0, 0, 0], [3, "SD", "D", -1, 0, 0, 0]],
+    ], dtype=object)
+    assert sim.perspective_grid() == [["SD", "PD"], ["PD", "SD"]]
+    assert sim.strategy_grid() == [["C", "D"], ["C", "D"]]
