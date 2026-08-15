@@ -1,12 +1,10 @@
 """Construction-time validation for the total_touches aliasing precondition
-(spec Section 5.1). Targets Phase C's future python/engine.py -- see
-backends.py's PythonBackend docstring for the assumed interface. Skips
-(doesn't fail) until that module exists; once Phase C lands, these run for
-real and must pass as part of its acceptance criteria.
+(spec Section 5.1), targeting python/engine.py's Simulation class -- see
+backends.py's PythonBackend for how the parity suite itself constructs one.
 """
 import pytest
 
-engine = pytest.importorskip("engine", reason="Phase C's python/ engine does not exist yet")
+import engine
 
 MOORE_8 = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
 VON_NEUMANN_4 = [[-1, 0], [1, 0], [0, -1], [0, 1]]
