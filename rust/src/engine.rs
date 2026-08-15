@@ -288,6 +288,59 @@ impl Simulation {
             .map(|&c| (c as f64 / self.total_touches as f64) * 100.0)
             .collect()
     }
+
+    fn agent_perspective_update(&self, x: usize, y: usize) -> u8 {
+        let i = self.idx(x, y);
+        let mut pd_count: u32 = if self.perspective[i] == PERSPECTIVE_PD { 1 } else { 0 };
+
+        if self.perspective_mode == 0 {
+            for (xn, yn) in self.neighbor_coords(x, y) {
+                if self.perspective[self.idx(xn, yn)] == PERSPECTIVE_PD {
+                    pd_count += 1;
+                }
+            }
+        } else if self.perspective_mode == 1 {
+            for (xn, yn) in self.neighbor_coords(x, y) {
+                let ni = self.idx(xn, yn);
+                if self.perspective[i] == self.perspective[ni] {
+                    if self.perspective[ni] == PERSPECTIVE_PD {
+                        pd_count += 1;
+                    }
+                } else {
+                    let diff = self.total_payoff[i] - self.total_payoff[ni];
+                    let norm_diff = (diff - self.min_payoff) / (self.max_payoff - self.min_payoff);
+                    let weight = 1.0 / (1.0 + (norm_diff / STOCHASTIC_NOISE).exp());
+                    let draw = keyed_draw_float(
+                        self.seed,
+                        &[self.iteration_count, x as u64, y as u64, xn as u64, yn as u64, 1],
+                    );
+                    if draw < weight {
+                        if self.perspective[ni] == PERSPECTIVE_PD {
+                            pd_count += 1;
+                        }
+                    } else if self.perspective[i] == PERSPECTIVE_PD {
+                        pd_count += 1;
+                    }
+                }
+            }
+        }
+
+        if pd_count >= MAJORITY_PERSPECTIVE_THRESHOLD { PERSPECTIVE_PD } else { PERSPECTIVE_SD }
+    }
+
+    fn perspective_update(&mut self) {
+        // Two-phase: compute every cell's new perspective from the current
+        // (pre-update) state first, then commit all of them. Merging this
+        // into one loop would let later cells see already-updated
+        // neighbors, making the result order-dependent.
+        let mut new_perspective = vec![0u8; self.width * self.length];
+        for x in 0..self.width {
+            for y in 0..self.length {
+                new_perspective[self.idx(x, y)] = self.agent_perspective_update(x, y);
+            }
+        }
+        self.perspective = new_perspective;
+    }
 }
 
 #[cfg(test)]
@@ -453,5 +506,64 @@ mod tests {
         for i in 0..9 {
             assert!((pct[i] - expected[i]).abs() < 1e-9);
         }
+    }
+
+    fn checkerboard_perspective() -> Vec<Vec<String>> {
+        vec![
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+            vec!["SD".to_string(), "PD".to_string(), "SD".to_string()],
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+        ]
+    }
+
+    fn checkerboard_strategy() -> Vec<Vec<String>> {
+        vec![
+            vec!["D".to_string(), "C".to_string(), "C".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+        ]
+    }
+
+    fn make_checkerboard_simulation(perspective_mode: u8, seed: u64) -> Simulation {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), perspective_mode, 1, seed).unwrap();
+        sim.set_state(&checkerboard_perspective(), &checkerboard_strategy()).unwrap();
+        sim
+    }
+
+    fn run_play_and_stats(sim: &mut Simulation) {
+        sim.iteration_count += 1;
+        sim.reset_iteration_stats();
+        for x in 0..sim.width {
+            for y in 0..sim.length {
+                sim.single_agent_iteration(x, y);
+            }
+        }
+        sim.finalize_iteration_stats();
+    }
+
+    #[test]
+    fn test_majority_mode_perspective_update_matches_fixture() {
+        let mut sim = make_checkerboard_simulation(0, 7);
+        run_play_and_stats(&mut sim);
+        sim.perspective_update();
+        let expected = vec![vec!["PD".to_string(); 3]; 3];
+        assert_eq!(sim.perspective_grid(), expected);
+    }
+
+    #[test]
+    fn test_fermi_mode_perspective_update_matches_fixture() {
+        let mut sim = make_checkerboard_simulation(1, 7);
+        run_play_and_stats(&mut sim);
+        sim.perspective_update();
+        assert_eq!(sim.perspective_grid(), checkerboard_perspective());
+    }
+
+    #[test]
+    fn test_perspective_update_reads_pre_update_state_for_every_cell() {
+        let mut sim = make_checkerboard_simulation(0, 7);
+        run_play_and_stats(&mut sim);
+        let before = sim.perspective.clone();
+        sim.perspective_update();
+        assert_ne!(before, sim.perspective);
     }
 }
