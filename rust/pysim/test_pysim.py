@@ -92,3 +92,44 @@ def test_perspective_update_discriminates_two_phase_vs_single_loop_commit():
         ["SD", "SD", "SD", "SD", "SD"],
     ]
     assert sim.perspective_grid() == expected_perspective
+
+
+def test_generate_population_matches_independently_verified_10x10_grid():
+    # Same fixture as notebook/python/rust-core's identically-scoped
+    # tests -- see docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
+    sim = pysim.Simulation(10, 10, MOORE_8, 0, 0, 7)
+    sim.generate_population(0.5, 0.5)
+
+    expected_perspective = [
+        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
+        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
+        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
+        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+    ]
+    expected_strategy = [
+        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
+        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
+        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
+        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
+        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
+        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
+        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+    ]
+    assert sim.perspective_grid() == expected_perspective
+    assert sim.strategy_grid() == expected_strategy
+
+
+def test_generate_population_alpha_1_beta_0_all_sd_all_d():
+    sim = pysim.Simulation(4, 4, MOORE_8, 0, 0, 3)
+    sim.generate_population(1.0, 0.0)
+    assert all(v == "SD" for row in sim.perspective_grid() for v in row)
+    assert all(v == "D" for row in sim.strategy_grid() for v in row)
