@@ -341,6 +341,37 @@ impl Simulation {
         }
         self.perspective = new_perspective;
     }
+
+    fn strategy_update(&mut self) {
+        let tt = self.total_touches as f64;
+        for x in 0..self.width {
+            for y in 0..self.length {
+                let i = self.idx(x, y);
+                let g = self.sd_game_count[i] as f64;
+                let ch = (self.e_payoff_sd * g + self.e_payoff_pd * (tt - g)) / tt;
+                let prev_payoff = self.total_payoff[i] / tt;
+
+                if self.strategy_mode == 0 {
+                    self.strategy[i] = if prev_payoff < ch { STRATEGY_C } else { STRATEGY_D };
+                } else if self.strategy_mode == 1 && prev_payoff < ch {
+                    self.strategy[i] = if self.strategy[i] == STRATEGY_C { STRATEGY_D } else { STRATEGY_C };
+                }
+            }
+        }
+    }
+
+    pub fn iteration(&mut self) {
+        self.iteration_count += 1;
+        self.reset_iteration_stats();
+        for x in 0..self.width {
+            for y in 0..self.length {
+                self.single_agent_iteration(x, y);
+            }
+        }
+        self.finalize_iteration_stats();
+        self.perspective_update();
+        self.strategy_update();
+    }
 }
 
 #[cfg(test)]
@@ -565,5 +596,118 @@ mod tests {
         let before = sim.perspective.clone();
         sim.perspective_update();
         assert_ne!(before, sim.perspective);
+    }
+
+    #[test]
+    fn test_full_iteration_matches_regular_fixture() {
+        let mut sim = make_3x3_all_sd_simulation();
+        sim.iteration();
+        assert_eq!(sim.strategy_grid(), vec![vec!["D".to_string(); 3]; 3]);
+        assert_eq!(sim.perspective_grid(), vec![vec!["SD".to_string(); 3]; 3]);
+    }
+
+    #[test]
+    fn test_full_iteration_matches_fully_pd_fixture() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 1, 1, 1).unwrap();
+        let all_pd = vec![vec!["PD".to_string(); 3]; 3];
+        let strategy = checkerboard_strategy(); // reuse [[D,C,C],[C,D,D],[C,D,D]]
+        sim.set_state(&all_pd, &strategy).unwrap();
+        sim.iteration();
+        assert_eq!(sim.strategy_grid(), strategy);
+        assert_eq!(sim.perspective_grid(), all_pd);
+        for i in 0..9 {
+            assert_eq!(sim.sd_game_count[i], 0);
+            assert!(sim.sd_payoff_avg[i].is_nan());
+        }
+    }
+
+    #[test]
+    fn test_full_iteration_matches_checkerboard_fermi_exploitative_fixture() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 1, 0, 7).unwrap();
+        sim.set_state(&checkerboard_perspective(), &checkerboard_strategy()).unwrap();
+        sim.iteration();
+        let expected_strategy = vec![
+            vec!["D".to_string(), "C".to_string(), "D".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+        ];
+        let expected_perspective = vec![
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+            vec!["SD".to_string(), "PD".to_string(), "SD".to_string()],
+            vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
+        ];
+        assert_eq!(sim.strategy_grid(), expected_strategy);
+        assert_eq!(sim.perspective_grid(), expected_perspective);
+    }
+
+    #[test]
+    fn test_full_iteration_matches_von_neumann_5x5_fixture() {
+        // Same scenario as tests/parity/golden/von_neumann4_5x5_fermi_conservative_seed3.json
+        // -- the fixture that caught the perspective_update transpose bug
+        // (spec Section 2's third confirmed bug). Asymmetric strategy grid,
+        // so this specifically guards against a transpose regression here too.
+        let von_neumann_4: Vec<(i64, i64)> = vec![(-1, 0), (1, 0), (0, -1), (0, 1)];
+        let mut sim = Simulation::new(5, 5, von_neumann_4, 1, 1, 3).unwrap();
+        let perspective: Vec<Vec<String>> = (0..5)
+            .map(|r| (0..5).map(|c| if (r + c) % 2 == 0 { "PD".to_string() } else { "SD".to_string() }).collect())
+            .collect();
+        let strategy: Vec<Vec<String>> = (0..5)
+            .map(|r| (0..5).map(|c| if (r * 5 + c) % 3 == 0 { "C".to_string() } else { "D".to_string() }).collect())
+            .collect();
+        sim.set_state(&perspective, &strategy).unwrap();
+        sim.iteration();
+
+        let expected_grid = vec![
+            vec!["D", "D", "D", "D", "D"],
+            vec!["D", "D", "C", "D", "D"],
+            vec!["C", "C", "D", "D", "C"],
+            vec!["D", "C", "C", "D", "D"],
+            vec!["D", "D", "C", "D", "D"],
+        ];
+        let expected_perspective = vec![
+            vec!["SD", "SD", "SD", "SD", "PD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "SD", "SD", "SD"],
+        ];
+        let to_strings = |grid: Vec<Vec<&str>>| -> Vec<Vec<String>> {
+            grid.into_iter().map(|row| row.into_iter().map(String::from).collect()).collect()
+        };
+        assert_eq!(sim.strategy_grid(), to_strings(expected_grid));
+        assert_eq!(sim.perspective_grid(), to_strings(expected_perspective));
+    }
+
+    #[test]
+    fn test_conservative_mode_flips_strategy_when_below_threshold() {
+        let mut sim = make_3x3_all_sd_simulation();
+        let i = sim.idx(0, 0);
+        sim.strategy[i] = STRATEGY_D;
+        sim.sd_game_count[i] = 16;
+        sim.total_payoff[i] = 0.0; // prev_payoff=0 < ch -> flips D to C
+        sim.strategy_update();
+        assert_eq!(sim.strategy[i], STRATEGY_C);
+    }
+
+    #[test]
+    fn test_conservative_mode_leaves_strategy_unchanged_at_or_above_threshold() {
+        let mut sim = make_3x3_all_sd_simulation();
+        let i = sim.idx(0, 0);
+        sim.strategy[i] = STRATEGY_C;
+        sim.sd_game_count[i] = 16;
+        sim.total_payoff[i] = 24.0; // prev_payoff=1.5 == ch -> not < ch, no flip
+        sim.strategy_update();
+        assert_eq!(sim.strategy[i], STRATEGY_C);
+    }
+
+    #[test]
+    fn test_exploitative_mode_sets_strategy_directly_from_threshold() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 0, 0, 0).unwrap();
+        let i = sim.idx(0, 0);
+        sim.strategy[i] = STRATEGY_C;
+        sim.sd_game_count[i] = 16;
+        sim.total_payoff[i] = 0.0; // prev_payoff=0 < ch -> C regardless of current strategy
+        sim.strategy_update();
+        assert_eq!(sim.strategy[i], STRATEGY_C);
     }
 }
