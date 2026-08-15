@@ -24,7 +24,12 @@ fn run_cli(input_json: &str) -> serde_json::Value {
     assert!(status.success());
 
     let output_text = std::fs::read_to_string(&output_path).unwrap();
-    serde_json::from_str(&output_text).unwrap()
+    let value = serde_json::from_str(&output_text).unwrap();
+
+    let _ = std::fs::remove_file(&input_path);
+    let _ = std::fs::remove_file(&output_path);
+
+    value
 }
 
 #[test]

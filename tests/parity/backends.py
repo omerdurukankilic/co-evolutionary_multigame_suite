@@ -77,6 +77,7 @@ class RustBackend:
             subprocess.run(
                 [str(self._BINARY), "--input", str(input_path), "--output", str(output_path)],
                 check=True,
+                timeout=30,
             )
             return json.loads(output_path.read_text())
 
