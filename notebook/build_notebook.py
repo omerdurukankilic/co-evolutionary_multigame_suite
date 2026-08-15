@@ -1,6 +1,7 @@
-"""Regenerates sd_pd_pragmatic.ipynb's class-definition and run cells from
-the tested rng.py + sd_pd_simulation.py source. Run this after any change to
-either file -- do not hand-edit the notebook's class or run cells directly.
+"""Regenerates sd_pd_pragmatic.ipynb's class-definition, run, and sweep-source
+cells from the tested rng.py + sd_pd_simulation.py + ../python/sweep.py
+source. Run this after any change to any of those files -- do not hand-edit
+the notebook's class, run, or sweep-source cells directly.
 """
 import nbformat
 
@@ -14,6 +15,30 @@ def _inlined_class_source() -> str:
         class_source = f.read()
     class_source = class_source.replace("from rng import keyed_draw_float\n", "")
     return rng_source.rstrip() + "\n\n\n" + class_source.lstrip()
+
+
+def _inlined_sweep_source() -> str:
+    with open("../python/sweep.py") as f:
+        return f.read()
+
+
+SWEEP_DEMO_SOURCE = '''\
+import os
+os.makedirs("../data/results", exist_ok=True)
+
+MOORE_8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+
+run_sweep(
+    simulation_class=SD_PD_Simulation,
+    init_population=lambda sim: sim.agent_matrix_init(),
+    width=10, length=10, neighbors=MOORE_8,
+    points=[(0.5, 0.5), (0.1, 0.2)],
+    ntrain=20, ncross=3, seed_base=1,
+    perspective_mode=1, strategy_mode=1,
+    output_path="../data/results/sweep_notebook_demo.csv",
+)
+print("wrote ../data/results/sweep_notebook_demo.csv")
+'''
 
 
 SMALL_GRID_RUN_SOURCE = '''\
@@ -123,6 +148,14 @@ def build(output_path: str = SOURCE_NOTEBOOK) -> None:
     run_cell = nbformat.v4.new_code_cell(source=SMALL_GRID_RUN_SOURCE,
                                           id="small-grid-run-cell")
     nb["cells"].append(run_cell)
+
+    sweep_source_cell = nbformat.v4.new_code_cell(source=_inlined_sweep_source(),
+                                                    id="sweep-source-cell")
+    nb["cells"].append(sweep_source_cell)
+
+    sweep_demo_cell = nbformat.v4.new_code_cell(source=SWEEP_DEMO_SOURCE,
+                                                  id="sweep-demo-cell")
+    nb["cells"].append(sweep_demo_cell)
 
     # Cell `id` is only a valid field from nbformat 4.5 (nbformat_minor=5)
     # onward -- the original notebook predates that (nbformat_minor=2),

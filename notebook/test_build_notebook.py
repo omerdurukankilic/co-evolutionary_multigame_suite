@@ -31,3 +31,16 @@ def test_build_class_cell_matches_tested_source_exactly(tmp_path):
     # inlining, since both live in the same cell at that point.
     inlined_class_source = expected_class_source.replace("from rng import keyed_draw_float\n", "")
     assert inlined_class_source.strip() in combined_cell
+
+
+def test_build_sweep_source_cell_matches_tested_source_exactly(tmp_path):
+    out_path = tmp_path / "out.ipynb"
+    build(output_path=str(out_path))
+    nb = nbformat.read(str(out_path), as_version=4)
+
+    with open("../python/sweep.py") as f:
+        expected_sweep_source = f.read()
+
+    sweep_cells = [c["source"] for c in nb["cells"] if c["id"] == "sweep-source-cell"]
+    assert len(sweep_cells) == 1
+    assert sweep_cells[0] == expected_sweep_source
