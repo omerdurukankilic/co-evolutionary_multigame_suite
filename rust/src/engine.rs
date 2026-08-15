@@ -184,6 +184,25 @@ impl Simulation {
             .collect()
     }
 
+    pub fn sd_game_count_grid(&self) -> Vec<Vec<f64>> {
+        (0..self.width)
+            .map(|x| (0..self.length).map(|y| self.sd_game_count[self.idx(x, y)] as f64).collect())
+            .collect()
+    }
+
+    pub fn sd_payoff_avg_grid(&self) -> Vec<Vec<Option<f64>>> {
+        (0..self.width)
+            .map(|x| {
+                (0..self.length)
+                    .map(|y| {
+                        let v = self.sd_payoff_avg[self.idx(x, y)];
+                        if v.is_nan() { None } else { Some(v) }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     fn neighbor_coords(&self, x: usize, y: usize) -> Vec<(usize, usize)> {
         let width_i = self.width as i64;
         let length_i = self.length as i64;
@@ -709,5 +728,24 @@ mod tests {
         sim.total_payoff[i] = 0.0; // prev_payoff=0 < ch -> C regardless of current strategy
         sim.strategy_update();
         assert_eq!(sim.strategy[i], STRATEGY_C);
+    }
+
+    #[test]
+    fn test_grid_accessors_match_regular_fixture() {
+        let mut sim = make_3x3_all_sd_simulation();
+        sim.iteration();
+        let field4 = sim.sd_game_count_grid();
+        for row in &field4 {
+            for &v in row {
+                assert_eq!(v, 16.0);
+            }
+        }
+        let field3 = sim.sd_payoff_avg_grid();
+        let expected = [[1.5, 1.375, 1.375], [1.375, 1.5, 1.5], [1.375, 1.5, 1.5]];
+        for x in 0..3 {
+            for y in 0..3 {
+                assert!((field3[x][y].unwrap() - expected[x][y]).abs() < 1e-9);
+            }
+        }
     }
 }
