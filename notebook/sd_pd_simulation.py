@@ -12,6 +12,11 @@ Section 2):
 
 field5's "/16" (last-played-C%) is likewise derived from `total_touches`
 rather than a literal 16, so it stays correct if `neighbors` ever changes.
+
+Separately, `agent_matrix_init()` was subsequently rewritten to be keyed
+and seed-reproducible: `seed` now deterministically determines the initial
+population (it previously had no effect on agent_matrix_init() at all).
+See docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
 """
 import numpy as np
 
