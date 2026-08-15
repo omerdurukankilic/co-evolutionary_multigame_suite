@@ -72,7 +72,8 @@ fn main() {
             sim.set_state(&p, &s).unwrap_or_else(|e| panic!("invalid initial state: {e}"));
         }
         (None, None, Some(alpha), Some(beta)) => {
-            sim.generate_population(alpha, beta);
+            sim.generate_population(alpha, beta)
+                .unwrap_or_else(|e| panic!("invalid population parameters: {e}"));
         }
         _ => {
             eprintln!(

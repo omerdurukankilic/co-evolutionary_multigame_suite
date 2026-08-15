@@ -162,3 +162,35 @@ fn cli_rejects_input_with_neither_initial_state_nor_alpha_beta() {
 
     let _ = std::fs::remove_file(&input_path);
 }
+
+#[test]
+fn cli_rejects_alpha_out_of_range() {
+    let dir = std::env::temp_dir();
+    let pid = std::process::id();
+    let input_path = dir.join(format!("sim_rs_cli_alpha_range_test_input_{pid}.json"));
+    let output_path = dir.join(format!("sim_rs_cli_alpha_range_test_output_{pid}.json"));
+    std::fs::write(
+        &input_path,
+        r#"{
+            "width": 4, "length": 4,
+            "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+            "perspective_mode": 0, "strategy_mode": 0, "seed": 1,
+            "alpha": -0.1, "beta": 0.5
+        }"#,
+    )
+    .unwrap();
+
+    let status = Command::new(env!("CARGO_BIN_EXE_sim-rs"))
+        .arg("--input")
+        .arg(&input_path)
+        .arg("--output")
+        .arg(&output_path)
+        .arg("--iterations")
+        .arg("0")
+        .status()
+        .expect("failed to run sim-rs binary");
+    assert!(!status.success());
+
+    let _ = std::fs::remove_file(&input_path);
+    let _ = std::fs::remove_file(&output_path);
+}

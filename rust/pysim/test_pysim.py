@@ -143,3 +143,9 @@ def test_generate_population_alpha_1_beta_0_all_sd_all_d():
     sim.generate_population(1.0, 0.0)
     assert all(v == "SD" for row in sim.perspective_grid() for v in row)
     assert all(v == "D" for row in sim.strategy_grid() for v in row)
+
+
+def test_generate_population_rejects_alpha_out_of_range():
+    sim = pysim.Simulation(4, 4, MOORE_8, 0, 0, 1)
+    with pytest.raises(ValueError):
+        sim.generate_population(-0.1, 0.5)

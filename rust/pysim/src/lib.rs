@@ -42,8 +42,8 @@ impl Simulation {
         self.inner.set_state(&perspective, &strategy).map_err(PyValueError::new_err)
     }
 
-    fn generate_population(&mut self, alpha: f64, beta: f64) {
-        self.inner.generate_population(alpha, beta);
+    fn generate_population(&mut self, alpha: f64, beta: f64) -> PyResult<()> {
+        self.inner.generate_population(alpha, beta).map_err(PyValueError::new_err)
     }
 
     fn iteration(&mut self) {
