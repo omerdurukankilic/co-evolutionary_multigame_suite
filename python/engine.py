@@ -260,6 +260,10 @@ class Simulation:
         return PERSPECTIVE_PD if pd_count >= self.bs else PERSPECTIVE_SD
 
     def perspective_update(self):
+        # Two-phase: compute every cell's new perspective from the current
+        # (pre-update) state first, then commit all of them. Merging this
+        # into one loop would let later cells see already-updated neighbors
+        # via self.perspective, making the result order-dependent.
         new_perspective = np.empty_like(self.perspective)
         for x in range(self.width):
             for y in range(self.length):
