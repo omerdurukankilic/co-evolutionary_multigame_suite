@@ -1,7 +1,7 @@
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-fn run_cli(input_json: &str) -> serde_json::Value {
+fn run_cli_with_iterations(input_json: &str, iterations: u32) -> serde_json::Value {
     // Both tests in this file run concurrently on cargo's default test
     // threading, and std::process::id() is identical across threads in
     // the same process -- pid alone isn't enough to keep their temp
@@ -19,6 +19,8 @@ fn run_cli(input_json: &str) -> serde_json::Value {
         .arg(&input_path)
         .arg("--output")
         .arg(&output_path)
+        .arg("--iterations")
+        .arg(iterations.to_string())
         .status()
         .expect("failed to run sim-rs binary");
     assert!(status.success());
@@ -30,6 +32,10 @@ fn run_cli(input_json: &str) -> serde_json::Value {
     let _ = std::fs::remove_file(&output_path);
 
     value
+}
+
+fn run_cli(input_json: &str) -> serde_json::Value {
+    run_cli_with_iterations(input_json, 1)
 }
 
 #[test]
@@ -75,4 +81,84 @@ fn cli_runs_von_neumann_5x5_fixture_end_to_end() {
         ["SD","SD","SD","SD","SD"]
     ]);
     assert_eq!(output["perspective"], expected_perspective);
+}
+
+#[test]
+fn cli_generates_population_from_alpha_beta_with_zero_iterations() {
+    // Verified by direct execution before this plan was written (see the
+    // plan's header) -- not hand-derived. Same fixture as
+    // notebook/test_sd_pd_simulation.py's, python/test_engine.py's, and
+    // rust/src/engine.rs's identically-scoped tests.
+    let output = run_cli_with_iterations(
+        r#"{
+            "width": 10, "length": 10,
+            "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+            "perspective_mode": 1, "strategy_mode": 1, "seed": 7,
+            "alpha": 0.5, "beta": 0.5
+        }"#,
+        0,
+    );
+
+    let expected_perspective = serde_json::json!([
+        ["PD","PD","SD","PD","PD","PD","SD","PD","SD","SD"],
+        ["PD","PD","PD","SD","SD","PD","SD","SD","PD","PD"],
+        ["PD","PD","PD","PD","SD","SD","SD","SD","PD","PD"],
+        ["SD","SD","SD","PD","PD","SD","PD","PD","SD","SD"],
+        ["PD","PD","PD","PD","PD","PD","PD","SD","PD","SD"],
+        ["PD","SD","PD","SD","SD","SD","PD","SD","SD","SD"],
+        ["SD","PD","SD","SD","PD","PD","PD","SD","PD","PD"],
+        ["PD","SD","SD","SD","SD","SD","SD","SD","SD","PD"],
+        ["SD","SD","PD","SD","SD","PD","SD","PD","PD","SD"],
+        ["PD","PD","PD","SD","SD","PD","SD","SD","PD","SD"]
+    ]);
+    let expected_strategy = serde_json::json!([
+        ["C","D","C","C","C","D","D","C","C","C"],
+        ["D","C","D","C","C","D","D","C","C","C"],
+        ["D","C","D","D","D","C","C","D","D","C"],
+        ["D","C","D","D","C","C","D","D","D","C"],
+        ["C","C","D","C","D","C","C","C","C","D"],
+        ["C","C","C","D","D","D","D","D","C","C"],
+        ["C","C","D","D","D","C","D","D","D","C"],
+        ["D","D","C","D","C","D","D","C","D","D"],
+        ["D","D","D","C","C","C","D","D","C","D"],
+        ["C","C","D","C","D","D","C","C","C","D"]
+    ]);
+    assert_eq!(output["perspective"], expected_perspective);
+    assert_eq!(output["grid"], expected_strategy);
+
+    // 0 iterations means no games were ever played -- confirms this is
+    // genuinely the raw generated population, not a post-iteration one.
+    for row in output["field4"].as_array().unwrap() {
+        for v in row.as_array().unwrap() {
+            assert_eq!(v.as_f64().unwrap(), 0.0);
+        }
+    }
+}
+
+#[test]
+fn cli_rejects_input_with_neither_initial_state_nor_alpha_beta() {
+    let dir = std::env::temp_dir();
+    let pid = std::process::id();
+    let input_path = dir.join(format!("sim_rs_cli_reject_test_input_{pid}.json"));
+    let output_path = dir.join(format!("sim_rs_cli_reject_test_output_{pid}.json"));
+    std::fs::write(
+        &input_path,
+        r#"{
+            "width": 3, "length": 3,
+            "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+            "perspective_mode": 1, "strategy_mode": 1, "seed": 1
+        }"#,
+    )
+    .unwrap();
+
+    let status = Command::new(env!("CARGO_BIN_EXE_sim-rs"))
+        .arg("--input")
+        .arg(&input_path)
+        .arg("--output")
+        .arg(&output_path)
+        .status()
+        .expect("failed to run sim-rs binary");
+    assert!(!status.success());
+
+    let _ = std::fs::remove_file(&input_path);
 }

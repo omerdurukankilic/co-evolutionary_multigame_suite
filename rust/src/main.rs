@@ -1,7 +1,10 @@
 //! sim-rs: standalone CLI for Phase D's Rust engine. Reads a JSON file
-//! (--input) in the same shape as a tests/parity fixture's "input" block,
-//! runs one iteration, and writes a JSON file (--output) in the same
-//! shape as that fixture's "expected" block.
+//! (--input) describing either an explicit starting grid
+//! (initial_perspective/initial_strategy, as in a tests/parity fixture's
+//! "input" block) or an alpha/beta population to generate, runs
+//! --iterations iterations (default 1, matching the original CLI's only
+//! behavior), and writes a JSON file (--output) in the same shape as a
+//! fixture's "expected" block.
 
 use clap::Parser;
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,8 @@ struct Args {
     input: String,
     #[arg(long)]
     output: String,
+    #[arg(long, default_value_t = 1)]
+    iterations: u32,
 }
 
 #[derive(Deserialize)]
@@ -26,8 +31,14 @@ struct InputSpec {
     perspective_mode: u8,
     strategy_mode: u8,
     seed: u64,
-    initial_perspective: Vec<Vec<String>>,
-    initial_strategy: Vec<Vec<String>>,
+    #[serde(default)]
+    initial_perspective: Option<Vec<Vec<String>>>,
+    #[serde(default)]
+    initial_strategy: Option<Vec<Vec<String>>>,
+    #[serde(default)]
+    alpha: Option<f64>,
+    #[serde(default)]
+    beta: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -56,9 +67,25 @@ fn main() {
     )
     .unwrap_or_else(|e| panic!("invalid simulation configuration: {e}"));
 
-    sim.set_state(&input.initial_perspective, &input.initial_strategy)
-        .unwrap_or_else(|e| panic!("invalid initial state: {e}"));
-    sim.iteration();
+    match (input.initial_perspective, input.initial_strategy, input.alpha, input.beta) {
+        (Some(p), Some(s), None, None) => {
+            sim.set_state(&p, &s).unwrap_or_else(|e| panic!("invalid initial state: {e}"));
+        }
+        (None, None, Some(alpha), Some(beta)) => {
+            sim.generate_population(alpha, beta);
+        }
+        _ => {
+            eprintln!(
+                "--input must provide either (initial_perspective and initial_strategy) or \
+                 (alpha and beta), not a mix or neither"
+            );
+            std::process::exit(1);
+        }
+    }
+
+    for _ in 0..args.iterations {
+        sim.iteration();
+    }
 
     let result = OutputResult {
         grid: sim.strategy_grid(),
