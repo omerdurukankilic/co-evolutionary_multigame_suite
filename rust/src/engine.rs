@@ -158,12 +158,19 @@ impl Simulation {
         Ok(())
     }
 
-    pub fn generate_population(&mut self, alpha: f64, beta: f64) {
+    pub fn generate_population(&mut self, alpha: f64, beta: f64) -> Result<(), String> {
         // Keyed, reproducible population generation -- see
         // docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
         // Two independent priority-ranked selections, mirroring
         // python/engine.py's generate_population() and
         // notebook/sd_pd_simulation.py's agent_matrix_init() bit-exact.
+        if !(0.0..=1.0).contains(&alpha) {
+            return Err(format!("alpha must be in [0, 1], got {alpha}"));
+        }
+        if !(0.0..=1.0).contains(&beta) {
+            return Err(format!("beta must be in [0, 1], got {beta}"));
+        }
+
         let sd_count = ((self.width * self.length) as f64 * alpha) as usize;
         let c_count = ((self.width * self.length) as f64 * beta) as usize;
 
@@ -192,6 +199,8 @@ impl Simulation {
             let i = self.idx(x, y);
             self.strategy[i] = STRATEGY_C;
         }
+
+        Ok(())
     }
 
     pub fn perspective_grid(&self) -> Vec<Vec<String>> {
@@ -839,9 +848,21 @@ mod tests {
     }
 
     #[test]
+    fn test_generate_population_rejects_alpha_out_of_range() {
+        let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 1).unwrap();
+        assert!(sim.generate_population(-0.1, 0.5).is_err());
+    }
+
+    #[test]
+    fn test_generate_population_rejects_beta_out_of_range() {
+        let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 1).unwrap();
+        assert!(sim.generate_population(0.5, 1.5).is_err());
+    }
+
+    #[test]
     fn test_generate_population_alpha_1_beta_0_all_sd_all_d() {
         let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 3).unwrap();
-        sim.generate_population(1.0, 0.0);
+        sim.generate_population(1.0, 0.0).unwrap();
         assert!(sim.perspective_grid().iter().flatten().all(|v| v == "SD"));
         assert!(sim.strategy_grid().iter().flatten().all(|v| v == "D"));
     }
@@ -849,7 +870,7 @@ mod tests {
     #[test]
     fn test_generate_population_alpha_0_beta_1_all_pd_all_c() {
         let mut sim = Simulation::new(4, 4, MOORE_8.to_vec(), 0, 0, 3).unwrap();
-        sim.generate_population(0.0, 1.0);
+        sim.generate_population(0.0, 1.0).unwrap();
         assert!(sim.perspective_grid().iter().flatten().all(|v| v == "PD"));
         assert!(sim.strategy_grid().iter().flatten().all(|v| v == "C"));
     }
@@ -857,9 +878,9 @@ mod tests {
     #[test]
     fn test_generate_population_is_deterministic_for_a_given_seed() {
         let mut sim_a = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 11).unwrap();
-        sim_a.generate_population(0.5, 0.5);
+        sim_a.generate_population(0.5, 0.5).unwrap();
         let mut sim_b = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 11).unwrap();
-        sim_b.generate_population(0.5, 0.5);
+        sim_b.generate_population(0.5, 0.5).unwrap();
         assert_eq!(sim_a.perspective_grid(), sim_b.perspective_grid());
         assert_eq!(sim_a.strategy_grid(), sim_b.strategy_grid());
     }
@@ -867,9 +888,9 @@ mod tests {
     #[test]
     fn test_generate_population_differs_for_different_seeds() {
         let mut sim_a = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 1).unwrap();
-        sim_a.generate_population(0.5, 0.5);
+        sim_a.generate_population(0.5, 0.5).unwrap();
         let mut sim_b = Simulation::new(6, 6, MOORE_8.to_vec(), 0, 0, 2).unwrap();
-        sim_b.generate_population(0.5, 0.5);
+        sim_b.generate_population(0.5, 0.5).unwrap();
         assert!(
             sim_a.perspective_grid() != sim_b.perspective_grid()
                 || sim_a.strategy_grid() != sim_b.strategy_grid()
@@ -879,7 +900,7 @@ mod tests {
     #[test]
     fn test_generate_population_selects_exact_counts_from_alpha_beta() {
         let mut sim = Simulation::new(10, 10, MOORE_8.to_vec(), 0, 0, 7).unwrap();
-        sim.generate_population(0.5, 0.5);
+        sim.generate_population(0.5, 0.5).unwrap();
         let sd_count = sim.perspective_grid().iter().flatten().filter(|v| *v == "SD").count();
         let c_count = sim.strategy_grid().iter().flatten().filter(|v| *v == "C").count();
         assert_eq!(sd_count, 50);
@@ -893,7 +914,7 @@ mod tests {
         // notebook/test_sd_pd_simulation.py's and python/test_engine.py's
         // identically-scoped tests -- all implementations must agree.
         let mut sim = Simulation::new(10, 10, MOORE_8.to_vec(), 0, 0, 7).unwrap();
-        sim.generate_population(0.5, 0.5);
+        sim.generate_population(0.5, 0.5).unwrap();
 
         let expected_perspective: Vec<Vec<&str>> = vec![
             vec!["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
