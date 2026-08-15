@@ -183,6 +183,111 @@ impl Simulation {
             })
             .collect()
     }
+
+    fn neighbor_coords(&self, x: usize, y: usize) -> Vec<(usize, usize)> {
+        let width_i = self.width as i64;
+        let length_i = self.length as i64;
+        self.neighbors
+            .iter()
+            .map(|&(dx, dy)| {
+                (
+                    (x as i64 + dx).rem_euclid(width_i) as usize,
+                    (y as i64 + dy).rem_euclid(length_i) as usize,
+                )
+            })
+            .collect()
+    }
+
+    fn reset_iteration_stats(&mut self) {
+        self.sd_payoff_avg.fill(f64::NAN);
+        self.sd_game_count.fill(0);
+        self.c_play_count.fill(0);
+        self.total_payoff.fill(0.0);
+    }
+
+    fn pd_game() -> (i64, i64) {
+        (1, 1)
+    }
+
+    fn sd_game(&self, player_strategy: u8, neighbor_strategy: u8) -> (i64, i64) {
+        let res = self.sd_payoff_matrix[player_strategy as usize][neighbor_strategy as usize];
+        (res[0], res[1])
+    }
+
+    fn single_game(&self, xa: usize, ya: usize, xn: usize, yn: usize) -> (i64, i64, bool) {
+        let ia = self.idx(xa, ya);
+        let inb = self.idx(xn, yn);
+        let persp_a = self.perspective[ia];
+        let persp_n = self.perspective[inb];
+
+        let chosen_pd = if persp_a == persp_n {
+            persp_a == PERSPECTIVE_PD
+        } else {
+            let draw = keyed_draw_float(
+                self.seed,
+                &[self.iteration_count, xa as u64, ya as u64, xn as u64, yn as u64, 0],
+            );
+            draw < DRAW_PD_PROB
+        };
+
+        if chosen_pd {
+            let (a, n) = Self::pd_game();
+            (a, n, false)
+        } else {
+            let (a, n) = self.sd_game(self.strategy[ia], self.strategy[inb]);
+            (a, n, true)
+        }
+    }
+
+    fn iter_stat_update(&mut self, x: usize, y: usize, payoff: i64, is_sd: bool) {
+        let i = self.idx(x, y);
+        if is_sd {
+            let prior = self.sd_payoff_avg[i];
+            let prior_total = if prior.is_nan() { 0.0 } else { prior };
+            // Raw sum accumulation, not yet an average -- finalize_iteration_stats() divides by sd_game_count later
+            self.sd_payoff_avg[i] = prior_total + payoff as f64;
+            if self.strategy[i] == STRATEGY_C {
+                self.c_play_count[i] += 1;
+            }
+            self.sd_game_count[i] += 1;
+        }
+        self.total_payoff[i] += payoff as f64;
+    }
+
+    fn play_and_update(&mut self, x: usize, y: usize, dx: i64, dy: i64) {
+        let width_i = self.width as i64;
+        let length_i = self.length as i64;
+        let xn = (x as i64 + dx).rem_euclid(width_i) as usize;
+        let yn = (y as i64 + dy).rem_euclid(length_i) as usize;
+        let (payoff_a, payoff_n, is_sd) = self.single_game(x, y, xn, yn);
+        self.iter_stat_update(x, y, payoff_a, is_sd);
+        self.iter_stat_update(xn, yn, payoff_n, is_sd);
+    }
+
+    fn single_agent_iteration(&mut self, x: usize, y: usize) {
+        let offsets = self.neighbors.clone();
+        for (dx, dy) in offsets {
+            self.play_and_update(x, y, dx, dy);
+        }
+    }
+
+    fn finalize_iteration_stats(&mut self) {
+        // This is where sd_payoff_avg's running sum becomes a true average
+        for i in 0..self.sd_payoff_avg.len() {
+            if self.sd_game_count[i] > 0 {
+                self.sd_payoff_avg[i] /= self.sd_game_count[i] as f64;
+            } else {
+                self.sd_payoff_avg[i] = f64::NAN;
+            }
+        }
+    }
+
+    pub fn c_play_percentage(&self) -> Vec<f64> {
+        self.c_play_count
+            .iter()
+            .map(|&c| (c as f64 / self.total_touches as f64) * 100.0)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -242,5 +347,111 @@ mod tests {
         sim.set_state(&perspective, &strategy).unwrap();
         assert_eq!(sim.perspective_grid(), perspective);
         assert_eq!(sim.strategy_grid(), strategy);
+    }
+
+    fn make_3x3_all_sd_simulation() -> Simulation {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 1, 1, 1).unwrap();
+        let all_sd = vec![vec!["SD".to_string(); 3]; 3];
+        let strategy = vec![
+            vec!["D".to_string(), "C".to_string(), "C".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+        ];
+        sim.set_state(&all_sd, &strategy).unwrap();
+        sim
+    }
+
+    #[test]
+    fn test_pd_game_always_returns_one_one() {
+        assert_eq!(Simulation::pd_game(), (1, 1));
+    }
+
+    #[test]
+    fn test_sd_game_payoff_matrix_lookup() {
+        let sim = Simulation::new(3, 3, MOORE_8.to_vec(), 0, 0, 0).unwrap();
+        // SD_TRPS = (T=3, R=2, P=0, S=1)
+        assert_eq!(sim.sd_game(STRATEGY_D, STRATEGY_D), (0, 0));
+        assert_eq!(sim.sd_game(STRATEGY_C, STRATEGY_C), (2, 2));
+        assert_eq!(sim.sd_game(STRATEGY_C, STRATEGY_D), (1, 3));
+    }
+
+    #[test]
+    fn test_single_game_same_perspective_is_deterministic_no_rng() {
+        let sim = make_3x3_all_sd_simulation();
+        let (payoff_a, payoff_n, is_sd) = sim.single_game(0, 0, 1, 0);
+        assert!(is_sd);
+        // (0,0) is D, (1,0) is C -> SD_game(D, C) = (T, S) = (3, 1)
+        assert_eq!((payoff_a, payoff_n), (3, 1));
+    }
+
+    #[test]
+    fn test_single_game_dp_draw_uses_keyed_rng() {
+        let mut sim = Simulation::new(5, 5, MOORE_8.to_vec(), 1, 1, 123).unwrap();
+        let perspective: Vec<Vec<String>> = (0..5)
+            .map(|r| (0..5).map(|c| if (r + c) % 2 == 0 { "PD".to_string() } else { "SD".to_string() }).collect())
+            .collect();
+        let strategy = vec![vec!["D".to_string(); 5]; 5];
+        sim.set_state(&perspective, &strategy).unwrap();
+
+        let expected = keyed_draw_float(sim.seed, &[sim.iteration_count, 0, 0, 0, 1, 0]);
+        let (payoff_a, payoff_n, is_sd) = sim.single_game(0, 0, 0, 1);
+        let chosen_pd = (payoff_a, payoff_n, is_sd) == (1, 1, false);
+        assert_eq!(chosen_pd, expected < DRAW_PD_PROB);
+    }
+
+    #[test]
+    fn test_full_play_pass_matches_regular_fixture_field4() {
+        let mut sim = make_3x3_all_sd_simulation();
+        sim.reset_iteration_stats();
+        for x in 0..3 {
+            for y in 0..3 {
+                sim.single_agent_iteration(x, y);
+            }
+        }
+        for i in 0..9 {
+            assert_eq!(sim.sd_game_count[i], 16);
+        }
+    }
+
+    #[test]
+    fn test_full_play_pass_matches_regular_fixture_field3_after_avg() {
+        let mut sim = make_3x3_all_sd_simulation();
+        sim.reset_iteration_stats();
+        for x in 0..3 {
+            for y in 0..3 {
+                sim.single_agent_iteration(x, y);
+            }
+        }
+        sim.finalize_iteration_stats();
+        let expected = [1.5, 1.375, 1.375, 1.375, 1.5, 1.5, 1.375, 1.5, 1.5];
+        for i in 0..9 {
+            assert!((sim.sd_payoff_avg[i] - expected[i]).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn test_finalize_iteration_stats_leaves_untouched_cells_as_nan() {
+        let mut sim = Simulation::new(3, 3, MOORE_8.to_vec(), 0, 0, 0).unwrap();
+        sim.reset_iteration_stats();
+        sim.finalize_iteration_stats();
+        assert!(sim.sd_payoff_avg.iter().all(|v| v.is_nan()));
+    }
+
+    #[test]
+    fn test_c_play_percentage_derived_from_c_play_count() {
+        let mut sim = make_3x3_all_sd_simulation();
+        sim.reset_iteration_stats();
+        for x in 0..3 {
+            for y in 0..3 {
+                sim.single_agent_iteration(x, y);
+            }
+        }
+        // strategy grid is [[D,C,C],[C,D,D],[C,D,D]]; C-strategy cells hit
+        // 16/16 touches, D-strategy cells hit 0/16.
+        let expected = [0.0, 100.0, 100.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0];
+        let pct = sim.c_play_percentage();
+        for i in 0..9 {
+            assert!((pct[i] - expected[i]).abs() < 1e-9);
+        }
     }
 }
