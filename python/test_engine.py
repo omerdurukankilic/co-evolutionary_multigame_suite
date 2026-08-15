@@ -338,3 +338,83 @@ def test_perspective_update_discriminates_two_phase_vs_single_loop_commit():
         ["SD", "SD", "SD", "SD", "SD"],
     ]
     assert sim.perspective_grid() == expected
+
+
+def test_generate_population_alpha_1_beta_0_all_sd_all_d():
+    sim = Simulation(width=4, length=4, alpha=1.0, beta=0.0, seed=3)
+    sim.generate_population()
+    perspectives = {p for row in sim.perspective_grid() for p in row}
+    strategies = {s for row in sim.strategy_grid() for s in row}
+    assert perspectives == {"SD"}
+    assert strategies == {"D"}
+
+
+def test_generate_population_alpha_0_beta_1_all_pd_all_c():
+    sim = Simulation(width=4, length=4, alpha=0.0, beta=1.0, seed=3)
+    sim.generate_population()
+    perspectives = {p for row in sim.perspective_grid() for p in row}
+    strategies = {s for row in sim.strategy_grid() for s in row}
+    assert perspectives == {"PD"}
+    assert strategies == {"C"}
+
+
+def test_generate_population_is_deterministic_for_a_given_seed():
+    sim_a = Simulation(width=6, length=6, alpha=0.5, beta=0.5, seed=11)
+    sim_a.generate_population()
+    sim_b = Simulation(width=6, length=6, alpha=0.5, beta=0.5, seed=11)
+    sim_b.generate_population()
+    assert sim_a.perspective_grid() == sim_b.perspective_grid()
+    assert sim_a.strategy_grid() == sim_b.strategy_grid()
+
+
+def test_generate_population_differs_for_different_seeds():
+    sim_a = Simulation(width=6, length=6, alpha=0.5, beta=0.5, seed=1)
+    sim_a.generate_population()
+    sim_b = Simulation(width=6, length=6, alpha=0.5, beta=0.5, seed=2)
+    sim_b.generate_population()
+    assert sim_a.perspective_grid() != sim_b.perspective_grid() or sim_a.strategy_grid() != sim_b.strategy_grid()
+
+
+def test_generate_population_selects_exact_counts_from_alpha_beta():
+    sim = Simulation(width=10, length=10, alpha=0.5, beta=0.5, seed=7)
+    sim.generate_population()
+    sd_count = sum(1 for row in sim.perspective_grid() for v in row if v == "SD")
+    c_count = sum(1 for row in sim.strategy_grid() for v in row if v == "C")
+    assert sd_count == 50
+    assert c_count == 50
+
+
+def test_generate_population_matches_independently_verified_10x10_grid():
+    # Verified by direct execution before this plan was written (see the
+    # plan's header) -- not hand-derived. Same fixture as
+    # notebook/test_sd_pd_simulation.py's identically-scoped test and
+    # rust/src/engine.rs's -- all three/four implementations must agree.
+    sim = Simulation(width=10, length=10, alpha=0.5, beta=0.5, seed=7)
+    sim.generate_population()
+
+    expected_perspective = [
+        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
+        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
+        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
+        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+    ]
+    expected_strategy = [
+        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
+        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
+        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
+        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
+        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
+        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
+        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+    ]
+    assert sim.perspective_grid() == expected_perspective
+    assert sim.strategy_grid() == expected_strategy

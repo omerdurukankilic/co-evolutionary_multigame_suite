@@ -157,6 +157,27 @@ class Simulation:
                 self.perspective[x, y] = _PERSPECTIVE_CODES[perspective[x][y]]
                 self.strategy[x, y] = _STRATEGY_CODES[strategy[x][y]]
 
+    def generate_population(self):
+        """Randomly assign SD/C status via a keyed, reproducible
+        priority-sort selection -- see
+        docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
+        Two independent selections: exactly floor(alpha*width*length)
+        cells become SD (rest stay PD), and separately exactly
+        floor(beta*width*length) cells become C (rest stay D)."""
+        sd_count = int(self.width * self.length * self.alpha)
+        c_count = int(self.width * self.length * self.beta)
+        cells = [(x, y) for x in range(self.width) for y in range(self.length)]
+
+        sd_ranked = sorted(cells, key=lambda xy: (keyed_draw_float(self.seed, 0, xy[0], xy[1], 2), xy))
+        sd_cells = set(sd_ranked[:sd_count])
+
+        c_ranked = sorted(cells, key=lambda xy: (keyed_draw_float(self.seed, 0, xy[0], xy[1], 3), xy))
+        c_cells = set(c_ranked[:c_count])
+
+        for x, y in cells:
+            self.perspective[x, y] = PERSPECTIVE_SD if (x, y) in sd_cells else PERSPECTIVE_PD
+            self.strategy[x, y] = STRATEGY_C if (x, y) in c_cells else STRATEGY_D
+
     def perspective_grid(self):
         return [[_PERSPECTIVE_NAMES[int(self.perspective[x, y])] for y in range(self.length)]
                 for x in range(self.width)]
