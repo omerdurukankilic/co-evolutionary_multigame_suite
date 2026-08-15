@@ -1,0 +1,12 @@
+[package]
+name = "pysim"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pysim"
+crate-type = ["cdylib"]
+
+[dependencies]
+sim-rs = { path = ".." }
+pyo3 = { version = "0.22", features = ["extension-module"] }
