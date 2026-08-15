@@ -67,6 +67,11 @@ class SD_PD_Simulation:
         self._iteration_count = 0
 
     def agent_matrix_init(self):
+        if not (0.0 <= self.alpha <= 1.0):
+            raise ValueError(f"alpha must be in [0, 1], got {self.alpha}")
+        if not (0.0 <= self.beta <= 1.0):
+            raise ValueError(f"beta must be in [0, 1], got {self.beta}")
+
         # Keyed, reproducible population generation -- see
         # docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
         # Two independent priority-ranked selections (not the old

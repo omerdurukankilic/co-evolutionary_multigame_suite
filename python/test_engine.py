@@ -418,3 +418,15 @@ def test_generate_population_matches_independently_verified_10x10_grid():
     ]
     assert sim.perspective_grid() == expected_perspective
     assert sim.strategy_grid() == expected_strategy
+
+
+def test_generate_population_rejects_alpha_out_of_range():
+    sim = Simulation(width=4, length=4, alpha=-0.1, beta=0.5, seed=1)
+    with pytest.raises(ValueError):
+        sim.generate_population()
+
+
+def test_generate_population_rejects_beta_out_of_range():
+    sim = Simulation(width=4, length=4, alpha=0.5, beta=1.5, seed=1)
+    with pytest.raises(ValueError):
+        sim.generate_population()

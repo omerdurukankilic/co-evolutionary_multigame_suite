@@ -164,6 +164,11 @@ class Simulation:
         Two independent selections: exactly floor(alpha*width*length)
         cells become SD (rest stay PD), and separately exactly
         floor(beta*width*length) cells become C (rest stay D)."""
+        if not (0.0 <= self.alpha <= 1.0):
+            raise ValueError(f"alpha must be in [0, 1], got {self.alpha}")
+        if not (0.0 <= self.beta <= 1.0):
+            raise ValueError(f"beta must be in [0, 1], got {self.beta}")
+
         sd_count = int(self.width * self.length * self.alpha)
         c_count = int(self.width * self.length * self.beta)
         cells = [(x, y) for x in range(self.width) for y in range(self.length)]

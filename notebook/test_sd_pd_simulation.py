@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from sd_pd_simulation import SD_PD_Simulation
 
 
@@ -222,3 +223,15 @@ def test_perspective_update_does_not_transpose_grid():
     ]
     actual_perspective = [[str(sim.agent_matrix[r, c, 1]) for c in range(length)] for r in range(width)]
     assert actual_perspective == expected_perspective
+
+
+def test_agent_matrix_init_rejects_alpha_out_of_range():
+    sim = SD_PD_Simulation(width=4, length=4, alpha=-0.1, beta=0.5, seed=1)
+    with pytest.raises(ValueError):
+        sim.agent_matrix_init()
+
+
+def test_agent_matrix_init_rejects_beta_out_of_range():
+    sim = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=1.5, seed=1)
+    with pytest.raises(ValueError):
+        sim.agent_matrix_init()
