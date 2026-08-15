@@ -26,6 +26,71 @@ def test_total_touches_and_derived_constants():
     assert sim.e_payoff_sd == 1.5  # mean(SD_TRPS) == mean([3, 2, 0, 1])
 
 
+def test_agent_matrix_init_is_deterministic_for_a_given_seed():
+    sim_a = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=0.5, seed=42)
+    sim_a.agent_matrix_init()
+
+    sim_b = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=0.5, seed=42)
+    sim_b.agent_matrix_init()
+
+    assert np.array_equal(sim_a.agent_matrix, sim_b.agent_matrix)
+
+
+def test_agent_matrix_init_differs_for_different_seeds():
+    sim_a = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=0.5, seed=1)
+    sim_a.agent_matrix_init()
+
+    sim_b = SD_PD_Simulation(width=4, length=4, alpha=0.5, beta=0.5, seed=2)
+    sim_b.agent_matrix_init()
+
+    assert not np.array_equal(sim_a.agent_matrix, sim_b.agent_matrix)
+
+
+def test_agent_matrix_init_selects_exact_counts_from_alpha_beta():
+    sim = SD_PD_Simulation(width=10, length=10, alpha=0.5, beta=0.5, seed=7)
+    sim.agent_matrix_init()
+    sd_count = sum(1 for r in range(10) for c in range(10) if sim.agent_matrix[r, c, 1] == "SD")
+    c_count = sum(1 for r in range(10) for c in range(10) if sim.agent_matrix[r, c, 2] == "C")
+    assert sd_count == 50
+    assert c_count == 50
+
+
+def test_agent_matrix_init_matches_independently_verified_10x10_grid():
+    # Verified by direct execution before this plan was written (see the
+    # plan's header) -- not hand-derived.
+    sim = SD_PD_Simulation(width=10, length=10, alpha=0.5, beta=0.5, seed=7)
+    sim.agent_matrix_init()
+
+    expected_perspective = [
+        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
+        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
+        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
+        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
+        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
+        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+    ]
+    expected_strategy = [
+        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
+        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
+        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
+        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
+        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
+        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
+        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
+        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+    ]
+    actual_perspective = [[str(sim.agent_matrix[r, c, 1]) for c in range(10)] for r in range(10)]
+    actual_strategy = [[str(sim.agent_matrix[r, c, 2]) for c in range(10)] for r in range(10)]
+    assert actual_perspective == expected_perspective
+    assert actual_strategy == expected_strategy
+
+
 def test_3x3_all_sd_first_iteration_flips_initial_C_agents_to_D():
     sim, init = make_3x3_all_sd_simulation()
     sim.iteration()
@@ -96,41 +161,23 @@ def test_fermi_weight_uses_total_touches_scaled_min_max_payoff():
 
 
 def test_two_runs_with_same_seed_produce_identical_output():
-    # agent_matrix_init() uses Python's unseeded global `random` module for
-    # initial cell placement (see Step 3's note -- intentionally out of
-    # scope for this task), so two independent calls to it produce
-    # different starting grids even with the same `seed` passed to the
-    # constructor. Build one shared starting grid and assign it to both
-    # runs, isolating the seed as the only variable -- same pattern as
-    # test_two_runs_with_different_seeds_produce_different_output below.
-    shared_start = make_mixed_perspective_simulation(seed=0)
-    shared_start.agent_matrix_init()
-    starting_grid = shared_start.agent_matrix.copy()
-
+    # agent_matrix_init() is now itself seed-determined (spec
+    # 2026-08-15-keyed-population-generation.md), so a single seed
+    # controls population AND iteration dynamics end to end -- no shared
+    # starting grid workaround needed anymore.
     results = []
     for _ in range(2):
         sim = make_mixed_perspective_simulation(seed=42)
-        sim.agent_matrix = starting_grid.copy()
         sim.iteration()
         results.append(sim.agent_matrix.copy())
     assert np.array_equal(results[0], results[1])
 
 
 def test_two_runs_with_different_seeds_produce_different_output():
-    # agent_matrix_init() itself still uses Python's `random` module for cell
-    # placement (not in scope for this RNG work -- see Step 3's note), so
-    # build one shared starting grid and assign it to two differently-seeded
-    # simulations, isolating the seed as the only variable.
-    shared_start = make_mixed_perspective_simulation(seed=0)
-    shared_start.agent_matrix_init()
-    starting_grid = shared_start.agent_matrix.copy()
-
     sim_a = make_mixed_perspective_simulation(seed=1)
-    sim_a.agent_matrix = starting_grid.copy()
     sim_a.iteration()
 
     sim_b = make_mixed_perspective_simulation(seed=2)
-    sim_b.agent_matrix = starting_grid.copy()
     sim_b.iteration()
 
     assert not np.array_equal(sim_a.agent_matrix, sim_b.agent_matrix)

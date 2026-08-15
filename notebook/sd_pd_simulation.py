@@ -13,8 +13,6 @@ Section 2):
 field5's "/16" (last-played-C%) is likewise derived from `total_touches`
 rather than a literal 16, so it stays correct if `neighbors` ever changes.
 """
-import random
-
 import numpy as np
 
 from rng import keyed_draw_float
@@ -64,33 +62,31 @@ class SD_PD_Simulation:
         self._iteration_count = 0
 
     def agent_matrix_init(self):
+        # Keyed, reproducible population generation -- see
+        # docs/superpowers/specs/2026-08-15-keyed-population-generation.md.
+        # Two independent priority-ranked selections (not the old
+        # rejection-sampling loop): every cell gets a keyed pseudo-random
+        # priority, cells are ranked by it, and the lowest-ranked
+        # floor(alpha*W*L) become SD / floor(beta*W*L) become C. Ties
+        # (practically impossible at 53-bit float precision) broken by
+        # (x, y) so the result is fully deterministic regardless.
         self.agent_matrix = []
         for i in range(self.length * self.width):
             self.agent_matrix.append([i, "PD", "D", -1, 0, 0, 0])
         self.agent_matrix = np.reshape(np.array(self.agent_matrix),
                                         (self.width, self.length, 7), order="F")
 
-        SD_conversion_list = []
-        for i in range(int(self.length * self.width * self.alpha)):
-            while True:
-                width_rv = random.randint(0, self.width - 1)
-                length_rv = random.randint(0, self.length - 1)
-                if (width_rv, length_rv) in SD_conversion_list:
-                    continue
-                break
-            self.agent_matrix[width_rv, length_rv, 1] = "SD"
-            SD_conversion_list.append((width_rv, length_rv))
+        sd_count = int(self.length * self.width * self.alpha)
+        c_count = int(self.length * self.width * self.beta)
+        cells = [(x, y) for x in range(self.width) for y in range(self.length)]
 
-        C_conversion_list = []
-        for i in range(int(self.length * self.width * self.beta)):
-            while True:
-                width_rv = random.randint(0, self.width - 1)
-                length_rv = random.randint(0, self.length - 1)
-                if (width_rv, length_rv) in C_conversion_list:
-                    continue
-                break
-            self.agent_matrix[width_rv, length_rv, 2] = "C"
-            C_conversion_list.append((width_rv, length_rv))
+        sd_ranked = sorted(cells, key=lambda xy: (keyed_draw_float(self.seed, 0, xy[0], xy[1], 2), xy))
+        for x, y in sd_ranked[:sd_count]:
+            self.agent_matrix[x, y, 1] = "SD"
+
+        c_ranked = sorted(cells, key=lambda xy: (keyed_draw_float(self.seed, 0, xy[0], xy[1], 3), xy))
+        for x, y in c_ranked[:c_count]:
+            self.agent_matrix[x, y, 2] = "C"
 
     def agent_perspective_update(self, x, y):
         PD_count = 0
