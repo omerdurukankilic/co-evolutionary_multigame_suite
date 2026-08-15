@@ -271,3 +271,28 @@ class Simulation:
         for x in range(self.width):
             for y in range(self.length):
                 AgentView(self, x, y).perspective = int(new_perspective[x, y])
+
+    def strategy_update(self):
+        tt = self.total_touches
+        for x in range(self.width):
+            for y in range(self.length):
+                view = AgentView(self, x, y)
+                g = float(view.sd_game_count)
+                ch = ((self.e_payoff_sd * g) + (self.e_payoff_pd * (tt - g))) / tt
+                prev_payoff = float(view.total_payoff) / tt
+
+                if self.st_mode == 0:
+                    view.strategy = STRATEGY_C if prev_payoff < ch else STRATEGY_D
+                elif self.st_mode == 1:
+                    if prev_payoff < ch:
+                        view.strategy = STRATEGY_D if view.strategy == STRATEGY_C else STRATEGY_C
+
+    def iteration(self):
+        self._iteration_count += 1
+        self.reset_iteration_stats()
+        for x in range(self.width):
+            for y in range(self.length):
+                self.single_agent_iteration(x, y)
+        self.finalize_iteration_stats()
+        self.perspective_update()
+        self.strategy_update()

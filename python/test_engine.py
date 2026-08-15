@@ -234,3 +234,64 @@ def test_perspective_update_reads_pre_update_state_for_every_cell():
     # mixed starting checkerboard proves at least one flip was computed
     # from the original (not partially-updated) neighbor state.
     assert not np.array_equal(before, sim.perspective)
+
+
+def test_full_iteration_matches_regular_fixture():
+    sim = make_3x3_all_sd_simulation()
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "D", "D"], ["D", "D", "D"], ["D", "D", "D"]]
+    assert sim.perspective_grid() == [["SD", "SD", "SD"], ["SD", "SD", "SD"], ["SD", "SD", "SD"]]
+
+
+def test_full_iteration_matches_fully_pd_fixture():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=1, seed=1)
+    sim.set_state(
+        [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]],
+        [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]],
+    )
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "C", "C"], ["C", "D", "D"], ["C", "D", "D"]]
+    assert sim.perspective_grid() == [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]]
+    for x in range(3):
+        for y in range(3):
+            assert sim.sd_game_count[x, y] == 0
+            assert np.isnan(sim.sd_payoff_avg[x, y])
+
+
+def test_full_iteration_matches_checkerboard_fermi_exploitative_fixture():
+    sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=0, seed=7)
+    sim.set_state(_CHECKERBOARD_PERSPECTIVE_3X3, _CHECKERBOARD_STRATEGY_3X3)
+    sim.iteration()
+    assert sim.strategy_grid() == [["D", "C", "D"], ["C", "D", "D"], ["C", "D", "D"]]
+    assert sim.perspective_grid() == [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
+
+
+def test_conservative_mode_flips_strategy_when_below_threshold():
+    sim = make_3x3_all_sd_simulation()
+    sim.strategy[0, 0] = STRATEGY_D
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 0.0  # prev_payoff=0 < ch -> flips D to C
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
+
+
+def test_conservative_mode_leaves_strategy_unchanged_at_or_above_threshold():
+    # Distinguishes conservative mode from exploitative: conservative only
+    # ever acts (flips) when prev_payoff < ch -- at or above threshold it
+    # leaves the current strategy alone, whereas exploitative mode would
+    # set it directly to D here regardless of the current value.
+    sim = make_3x3_all_sd_simulation()
+    sim.strategy[0, 0] = STRATEGY_C
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 24.0  # prev_payoff=1.5 == ch -> not < ch, no flip
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
+
+
+def test_exploitative_mode_sets_strategy_directly_from_threshold():
+    sim = Simulation(width=3, length=3, strategy_mode=0)
+    sim.strategy[0, 0] = STRATEGY_C
+    sim.sd_game_count[0, 0] = 16
+    sim.total_payoff[0, 0] = 0.0  # prev_payoff=0 < ch -> C regardless of current strategy
+    sim.strategy_update()
+    assert sim.strategy[0, 0] == STRATEGY_C
