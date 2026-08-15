@@ -1,0 +1,20 @@
+[package]
+name = "sim-rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "sim_rs"
+path = "src/lib.rs"
+
+# [[bin]] section commented out until Task 6 adds src/main.rs -- cargo
+# errors on a [[bin]] target whose path doesn't exist yet, even though
+# it's not being built. Restore this block when src/main.rs is added.
+# [[bin]]
+# name = "sim-rs"
+# path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
