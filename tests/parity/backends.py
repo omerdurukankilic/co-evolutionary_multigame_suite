@@ -1,13 +1,16 @@
 """Named backends the parity suite checks fixtures against. `notebook` (Phase A's
-oracle) and `python` (Phase C's engine) are both real. `rust` is still a stub
-that skips every case it's asked to run, via pytest.skip, until Phase D exists
--- at that point, replace only this file's RustBackend body with a real
-implementation; no test code changes.
+oracle), `python` (Phase C's engine), and `rust` (Phase D's sim-rs CLI) are all
+real.
 
 Interface each backend must implement:
     run(input_spec: dict) -> dict  # same shape as a fixture's "expected" block,
                                      # or calls pytest.skip(...) if unavailable.
 """
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -55,16 +58,27 @@ class PythonBackend:
 
 
 class RustBackend:
-    """Phase D's Rust CLI. Not implemented yet -- see spec Section 8.
-
-    Expected interface once Phase D exists: a `rust/target/release/sim-rs`
-    (or similar) binary accepting `--config <path> --seed <n> --out <path>`,
-    writing JSON output in this fixture's `expected` shape. Phase D's own
-    plan should either conform to this or update this backend (and this
-    comment) to match whatever interface it actually lands on.
+    """Phase D's Rust CLI (rust/target/release/sim-rs). Writes the
+    fixture's input block to a temp JSON file, invokes the binary with
+    --input/--output, and reads back the result JSON -- already in this
+    suite's fixture schema, since sim-rs writes that shape directly (no
+    translation needed here, unlike PythonBackend/NotebookBackend which
+    translate from each engine's own internal representation).
     """
+    _BINARY = Path(__file__).resolve().parent.parent.parent / "rust" / "target" / "release" / "sim-rs"
+
     def run(self, input_spec: dict) -> dict:
-        pytest.skip("Phase D's rust/ binary does not exist yet")
+        if not self._BINARY.exists():
+            pytest.skip(f"{self._BINARY} not built -- run `cargo build --release` in rust/")
+        with tempfile.TemporaryDirectory() as tmp:
+            input_path = Path(tmp) / "input.json"
+            output_path = Path(tmp) / "output.json"
+            input_path.write_text(json.dumps(input_spec))
+            subprocess.run(
+                [str(self._BINARY), "--input", str(input_path), "--output", str(output_path)],
+                check=True,
+            )
+            return json.loads(output_path.read_text())
 
 
 BACKENDS = {
