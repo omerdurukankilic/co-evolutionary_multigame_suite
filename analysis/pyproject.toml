@@ -3,7 +3,10 @@ name = "analysis"
 version = "0.1.0"
 description = "Shared plotting and stats-table module, reads the common sweep CSV/JSON schema"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "matplotlib>=3.11.1",
+    "numpy>=2.5.2",
+]
 
 [dependency-groups]
 dev = [
