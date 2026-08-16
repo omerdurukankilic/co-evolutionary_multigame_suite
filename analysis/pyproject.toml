@@ -1,0 +1,19 @@
+[project]
+name = "analysis"
+version = "0.1.0"
+description = "Shared plotting and stats-table module, reads the common sweep CSV/JSON schema"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest==8.2.2",
+]
+
+[tool.pytest.ini_options]
+# analysis/__init__.py makes this directory a package, which shifts
+# pytest's default "prepend" import-mode rootpath insertion to this
+# directory's parent -- breaking the plain `from stats_table import ...`
+# imports used by the tests here. Explicitly keep this directory itself
+# on sys.path so the tests can import sibling modules directly.
+pythonpath = ["."]
