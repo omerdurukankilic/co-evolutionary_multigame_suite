@@ -34,6 +34,12 @@ def plot_statmap(sweep_csv_path, mode, output_path):
 
     alphas = sorted({a for a, _b in final_by_point})
     betas = sorted({b for _a, b in final_by_point})
+    missing = [(a, b) for b in betas for a in alphas if (a, b) not in final_by_point]
+    if missing:
+        raise ValueError(
+            f"sweep CSV does not cover a complete alpha x beta grid -- "
+            f"missing {len(missing)} combination(s): {missing}"
+        )
     grid = np.array([[final_by_point[(a, b)][field] / 100.0 for a in alphas] for b in betas])
 
     fig = plt.figure(figsize=(15, 8), dpi=500)

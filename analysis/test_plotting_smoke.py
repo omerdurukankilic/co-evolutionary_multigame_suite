@@ -5,8 +5,29 @@ import csv
 import json
 import os
 
+import pytest
+
 from grid_snapshots import _encode_steps, _legend_labels, plot_grid_snapshots
 from statmaps import plot_statmap
+
+
+def test_plot_statmap_raises_clear_error_on_incomplete_grid(tmp_path):
+    """A non-rectangular set of (alpha, beta) points -- e.g. an ad-hoc
+    point list rather than a full linspace-style sweep -- used to raise
+    a bare KeyError with no indication of what was missing or why."""
+    csv_path = tmp_path / "sweep.csv"
+    with open(csv_path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["alpha", "beta", "iteration",
+                          "sd_perspective_pct", "c_strategy_pct", "last_played_c_pct"])
+        # 2x2 grid missing the (1.0, 1.0) corner.
+        for alpha, beta in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0)]:
+            writer.writerow([alpha, beta, 0, 50.0, 50.0, 50.0])
+
+    output_path = tmp_path / "statmap.png"
+    with pytest.raises(ValueError, match=r"missing.*\(1\.0, 1\.0\)"):
+        plot_statmap(str(csv_path), "cooperate-strategy", str(output_path))
+    assert not output_path.exists()
 
 
 def test_plot_statmap_produces_a_nonempty_png(tmp_path):
