@@ -63,40 +63,148 @@ language's ambient/global random state. The same seed produces the same
 population, the same game outcomes, and the same evolutionary trajectory
 in all three implementations, verified continuously by the parity suite.
 
-## Running it
+## Setup
 
-Each subdirectory is its own [uv](https://docs.astral.sh/uv/)-managed
-Python project (`notebook/`, `python/`, `tests/parity/`, `analysis/`) or
-Cargo project (`rust/`). From within any of them:
+**Prerequisites:**
+- [uv](https://docs.astral.sh/uv/) — manages Python and its dependencies per subproject, nothing to install globally beyond `uv` itself
+- Rust toolchain ([rustup](https://rustup.rs/)) — for `rust/`
+
+**Get it running:**
 
 ```bash
-# Python-based projects
-uv run pytest
+git clone <this-repo-url>
+cd 2-player-cooperation
 
-# Rust
-cargo test
+# Each Python subproject is self-contained -- `uv sync` installs its
+# exact pinned dependencies into its own .venv. Repeat for each:
+for dir in notebook python tests/parity analysis; do
+  (cd "$dir" && uv sync)
+done
+
+# Build the Rust package (debug build; use --release for real runs, see below)
+cd rust && cargo build && cd ..
 ```
 
-To run a parameter sweep and generate figures:
+**Verify everything works** (each command's own test suite; all should pass):
 
 ```bash
-# Build the Rust sweep binary
-cd rust && cargo build --release --bin sweep
+(cd notebook && uv run pytest)
+(cd python && uv run pytest)
+(cd rust && cargo test)
+(cd analysis && uv run pytest)
 
-# Run a sweep (see rust/src/bin/sweep.rs for the config JSON schema)
-./target/release/sweep --config path/to/config.json
+# Cross-implementation parity suite -- needs the Rust CLI built in release
+# mode first, since it invokes the compiled binary directly
+(cd rust && cargo build --release)
+(cd tests/parity && uv run pytest)
+```
 
-# Plot the results
+## Usage
+
+### Run one simulation (Rust CLI, fastest path)
+
+```bash
+cd rust
+cargo build --release   # if not already built
+
+cat > input.json <<'EOF'
+{
+  "width": 20, "length": 20,
+  "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+  "perspective_mode": 1, "strategy_mode": 1, "seed": 1,
+  "alpha": 0.5, "beta": 0.4
+}
+EOF
+
+./target/release/sim-rs --input input.json --output output.json --iterations 50
+```
+
+`alpha`/`beta` generate a fresh random (seeded, reproducible) population.
+To start from a specific grid instead, replace `alpha`/`beta` with
+`initial_perspective`/`initial_strategy` — each a `width` x `length`
+array of `"PD"`/`"SD"` and `"C"`/`"D"` strings. `output.json` contains the
+resulting `grid` (strategy), `perspective`, and per-cell game statistics
+after `--iterations` steps. `perspective_mode`/`strategy_mode` are `0` or
+`1`, selecting the majority/exploitative vs. Fermi-weighted/conservative
+update rule for each trait, respectively.
+
+### Run a parameter sweep and plot the results
+
+A sweep runs many seeded replicates across a grid of `alpha`/`beta`
+starting points and tracks population-level statistics (not just one
+grid's final state) at every step.
+
+```bash
+cd rust
+cat > sweep_config.json <<'EOF'
+{
+  "width": 50, "length": 50,
+  "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+  "perspective_mode": 1, "strategy_mode": 1,
+  "ntrain": 100, "ncross": 10, "seed_base": 1,
+  "points": [[0.0,0.0],[0.0,0.5],[0.0,1.0],[0.5,0.0],[0.5,0.5],[0.5,1.0],[1.0,0.0],[1.0,0.5],[1.0,1.0]],
+  "output_csv": "sweep_output.csv",
+  "snapshots": [
+    {"alpha": 0.5, "beta": 0.5, "seed": 1, "steps": [0, 25, 50, 100],
+     "output_json": "snapshot.json"}
+  ]
+}
+EOF
+
+cargo build --release --bin sweep
+./target/release/sweep --config sweep_config.json
+```
+
+`points` is the list of `(alpha, beta)` starting configurations to sweep;
+`ncross` is how many independent seeded replicates to average per point;
+`ntrain` is how many steps to run each replicate. `output_csv` gets one
+row per `(alpha, beta, step)` with the averaged statistics. The optional
+`snapshots` list additionally dumps full grid state at specific steps for
+specific configurations (useful for visualizing spatial pattern
+formation, not just the summary numbers).
+
+**`points` must form a complete rectangular grid** (every `alpha` value
+paired with every `beta` value) if you're going to feed the output to
+`plot_statmap` below — it plots a full alpha-by-beta heatmap and errors
+on a missing combination. The example above is the smallest complete
+grid (3 alpha values x 3 beta values = 9 points); a real sweep typically
+uses more, e.g. 11x11 across 0.0-1.0 in steps of 0.1. `write_stats_table`
+and `plot_grid_snapshots` don't have this restriction — they only look at
+the specific configurations you name.
+
+Then plot it:
+
+```bash
 cd ../analysis
 uv run python -c "
 from statmaps import plot_statmap
-plot_statmap('path/to/sweep_output.csv', 'cooperate-strategy', 'output.png')
+from grid_snapshots import plot_grid_snapshots
+from stats_table import write_stats_table
+
+# Heatmap of a chosen statistic over the full alpha/beta grid, at the
+# sweep's last recorded step. mode is one of: 'cooperate-strategy',
+# 'last-played-cooperate', 'snowdrift-perspective'
+plot_statmap('../rust/sweep_output.csv', 'cooperate-strategy', 'statmap.png')
+
+# Panel row showing one configuration's spatial pattern evolving over
+# its recorded snapshot steps
+plot_grid_snapshots('../rust/snapshot.json', 'snapshot.png')
+
+# Mean / std / 95% confidence interval over a sweep's last N steps, for
+# a chosen list of configurations (must be points that were actually
+# swept -- this doesn't need a complete grid like plot_statmap does)
+write_stats_table('../rust/sweep_output.csv', [(0.5, 0.5), (0.0, 0.0)],
+                   'stats.csv', n=50)
 "
 ```
 
 `python/sweep.py` implements the identical sweep driver in pure Python
-(also inlined into the notebook), for smaller-scale runs or cross-checking
-against the Rust output.
+(also inlined into the notebook, `notebook/sd_pd_pragmatic.ipynb`) —
+useful for smaller-scale runs, cross-checking against the Rust output, or
+working entirely inside the notebook without touching Rust at all. It's
+substantially slower than the Rust binary (see the implementation
+comparison in the project's local notes), so it's best suited to smaller
+grids/replicate counts than the numbers above.
 
 ## License
 
