@@ -68,17 +68,17 @@ fn cli_runs_von_neumann_5x5_fixture_end_to_end() {
     let input = serde_json::json!({
         "width": 5, "length": 5,
         "neighbors": [[-1,0],[1,0],[0,-1],[0,1]],
-        "perspective_mode": 1, "strategy_mode": 1, "seed": 3,
+        "perspective_mode": 1, "strategy_mode": 1, "seed": 2,
         "initial_perspective": perspective,
         "initial_strategy": strategy,
     });
     let output = run_cli(&input.to_string());
     let expected_perspective = serde_json::json!([
         ["SD","SD","SD","SD","PD"],
+        ["SD","SD","SD","PD","SD"],
         ["SD","SD","SD","SD","SD"],
         ["SD","SD","SD","SD","SD"],
-        ["SD","SD","SD","SD","SD"],
-        ["SD","SD","SD","SD","SD"]
+        ["SD","SD","PD","SD","SD"]
     ]);
     assert_eq!(output["perspective"], expected_perspective);
 }
@@ -100,28 +100,28 @@ fn cli_generates_population_from_alpha_beta_with_zero_iterations() {
     );
 
     let expected_perspective = serde_json::json!([
-        ["PD","PD","SD","PD","PD","PD","SD","PD","SD","SD"],
-        ["PD","PD","PD","SD","SD","PD","SD","SD","PD","PD"],
-        ["PD","PD","PD","PD","SD","SD","SD","SD","PD","PD"],
-        ["SD","SD","SD","PD","PD","SD","PD","PD","SD","SD"],
-        ["PD","PD","PD","PD","PD","PD","PD","SD","PD","SD"],
-        ["PD","SD","PD","SD","SD","SD","PD","SD","SD","SD"],
-        ["SD","PD","SD","SD","PD","PD","PD","SD","PD","PD"],
-        ["PD","SD","SD","SD","SD","SD","SD","SD","SD","PD"],
-        ["SD","SD","PD","SD","SD","PD","SD","PD","PD","SD"],
-        ["PD","PD","PD","SD","SD","PD","SD","SD","PD","SD"]
+        ["PD","PD","SD","SD","PD","PD","PD","SD","PD","SD"],
+        ["SD","PD","SD","PD","SD","PD","SD","SD","PD","SD"],
+        ["SD","SD","PD","PD","PD","PD","SD","SD","SD","PD"],
+        ["SD","PD","SD","PD","PD","SD","PD","PD","SD","PD"],
+        ["SD","SD","SD","SD","PD","SD","PD","PD","PD","PD"],
+        ["SD","PD","PD","PD","SD","PD","PD","PD","SD","SD"],
+        ["SD","PD","SD","SD","PD","PD","PD","SD","SD","SD"],
+        ["SD","SD","PD","SD","SD","PD","PD","PD","PD","PD"],
+        ["SD","SD","PD","SD","PD","SD","PD","SD","PD","PD"],
+        ["SD","PD","PD","SD","SD","PD","SD","SD","SD","SD"]
     ]);
     let expected_strategy = serde_json::json!([
-        ["C","D","C","C","C","D","D","C","C","C"],
-        ["D","C","D","C","C","D","D","C","C","C"],
-        ["D","C","D","D","D","C","C","D","D","C"],
-        ["D","C","D","D","C","C","D","D","D","C"],
-        ["C","C","D","C","D","C","C","C","C","D"],
-        ["C","C","C","D","D","D","D","D","C","C"],
-        ["C","C","D","D","D","C","D","D","D","C"],
-        ["D","D","C","D","C","D","D","C","D","D"],
-        ["D","D","D","C","C","C","D","D","C","D"],
-        ["C","C","D","C","D","D","C","C","C","D"]
+        ["D","D","D","C","C","D","C","D","C","C"],
+        ["C","C","C","D","D","D","D","D","D","C"],
+        ["C","D","C","C","D","C","D","C","D","C"],
+        ["D","C","C","C","C","C","D","C","C","D"],
+        ["C","D","D","D","D","D","D","C","D","D"],
+        ["C","C","C","D","C","D","C","C","D","D"],
+        ["C","C","C","C","C","D","C","C","C","D"],
+        ["D","D","C","C","C","C","C","D","D","C"],
+        ["D","D","D","C","D","C","D","C","D","D"],
+        ["D","C","D","D","D","C","D","D","C","D"]
     ]);
     assert_eq!(output["perspective"], expected_perspective);
     assert_eq!(output["grid"], expected_strategy);
@@ -193,4 +193,57 @@ fn cli_rejects_alpha_out_of_range() {
 
     let _ = std::fs::remove_file(&input_path);
     let _ = std::fs::remove_file(&output_path);
+}
+
+/// Runs sim-rs on an input it should refuse, and returns its stderr. Exit
+/// code 1 is the CLI's own clean failure; a panic would exit with 101.
+fn run_cli_expecting_clean_error(test_name: &str, input_json: &str) -> String {
+    let dir = std::env::temp_dir();
+    let pid = std::process::id();
+    let input_path = dir.join(format!("sim_rs_cli_{test_name}_input_{pid}.json"));
+    let output_path = dir.join(format!("sim_rs_cli_{test_name}_output_{pid}.json"));
+    std::fs::write(&input_path, input_json).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_sim-rs"))
+        .arg("--input")
+        .arg(&input_path)
+        .arg("--output")
+        .arg(&output_path)
+        .output()
+        .expect("failed to run sim-rs binary");
+    let wrote_output = output_path.exists();
+    let _ = std::fs::remove_file(&input_path);
+    let _ = std::fs::remove_file(&output_path);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!wrote_output);
+    String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn cli_rejects_unknown_mode() {
+    let stderr = run_cli_expecting_clean_error(
+        "unknown_mode",
+        r#"{
+            "width": 4, "length": 4,
+            "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+            "perspective_mode": 7, "strategy_mode": 0, "seed": 1,
+            "alpha": 0.5, "beta": 0.5
+        }"#,
+    );
+    assert!(stderr.contains("perspective_mode"), "{stderr}");
+}
+
+#[test]
+fn cli_rejects_initial_grid_of_wrong_size() {
+    let stderr = run_cli_expecting_clean_error(
+        "wrong_size_grid",
+        r#"{
+            "width": 3, "length": 3,
+            "neighbors": [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]],
+            "perspective_mode": 0, "strategy_mode": 0, "seed": 1,
+            "initial_perspective": [["PD"]], "initial_strategy": [["C"]]
+        }"#,
+    );
+    assert!(stderr.contains("invalid initial state"), "{stderr}");
 }

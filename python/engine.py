@@ -109,6 +109,9 @@ class Simulation:
                  majority_perspective_threshold=5, perspective_mode=0,
                  stochastic_noise=0.1, strategy_mode=0, seed=0):
         _validate_neighbors(neighbors, width, length)
+        for name, mode in (("perspective_mode", perspective_mode), ("strategy_mode", strategy_mode)):
+            if mode not in (0, 1):
+                raise ValueError(f"{name} must be 0 or 1, got {mode!r}")
 
         self.width = width
         self.length = length
@@ -152,6 +155,10 @@ class Simulation:
         """Set initial perspective/strategy from width x length lists of
         'PD'/'SD' and 'C'/'D' strings -- the same shape/schema as the
         parity suite's golden fixtures."""
+        for name, grid in (("perspective", perspective), ("strategy", strategy)):
+            if len(grid) != self.width or any(len(row) != self.length for row in grid):
+                raise ValueError(f"{name} grid must be {self.width} x {self.length} (width x length)")
+
         for x in range(self.width):
             for y in range(self.length):
                 self.perspective[x, y] = _PERSPECTIVE_CODES[perspective[x][y]]

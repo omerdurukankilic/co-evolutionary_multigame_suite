@@ -71,13 +71,13 @@ ALL_CASES = {
             "initial_strategy": _CHECKERBOARD_STRATEGY_3X3,
         },
         "expected": {
-            "grid": [["D", "D", "C"], ["D", "D", "D"], ["D", "D", "D"]],
+            "grid": [["C", "D", "D"], ["D", "C", "D"], ["C", "D", "C"]],
             "perspective": [["PD", "PD", "PD"], ["PD", "PD", "PD"], ["PD", "PD", "PD"]],
-            "field4": [[2.0, 10.0, 2.0], [9.0, 4.0, 11.0], [4.0, 9.0, 3.0]],
+            "field4": [[6.0, 9.0, 5.0], [11.0, 3.0, 10.0], [4.0, 16.0, 4.0]],
             "field3_after_avg": [
-                [1.5, 1.3, 1.5],
-                [1.3333333333333333, 1.5, 1.6363636363636365],
-                [1.25, 2.0, 2.0],
+                [1.0, 1.4444444444444444, 1.4],
+                [1.3636363636363635, 1.0, 1.5],
+                [1.5, 1.5, 0.75],
             ],
         },
     },
@@ -92,13 +92,13 @@ ALL_CASES = {
             "initial_strategy": _CHECKERBOARD_STRATEGY_3X3,
         },
         "expected": {
-            "grid": [["D", "D", "C"], ["D", "D", "D"], ["D", "D", "D"]],
+            "grid": [["C", "D", "D"], ["D", "C", "D"], ["C", "D", "C"]],
             "perspective": [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]],
-            "field4": [[2.0, 10.0, 2.0], [9.0, 4.0, 11.0], [4.0, 9.0, 3.0]],
+            "field4": [[6.0, 9.0, 5.0], [11.0, 3.0, 10.0], [4.0, 16.0, 4.0]],
             "field3_after_avg": [
-                [1.5, 1.3, 1.5],
-                [1.3333333333333333, 1.5, 1.6363636363636365],
-                [1.25, 2.0, 2.0],
+                [1.0, 1.4444444444444444, 1.4],
+                [1.3636363636363635, 1.0, 1.5],
+                [1.5, 1.5, 0.75],
             ],
         },
     },
@@ -117,13 +117,13 @@ ALL_CASES = {
             "initial_strategy": _CHECKERBOARD_STRATEGY_3X3,
         },
         "expected": {
-            "grid": [["D", "C", "D"], ["C", "D", "D"], ["C", "D", "D"]],
+            "grid": [["C", "C", "C"], ["C", "C", "D"], ["D", "D", "C"]],
             "perspective": [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]],
-            "field4": [[2.0, 10.0, 2.0], [9.0, 4.0, 11.0], [4.0, 9.0, 3.0]],
+            "field4": [[6.0, 9.0, 5.0], [11.0, 3.0, 10.0], [4.0, 16.0, 4.0]],
             "field3_after_avg": [
-                [1.5, 1.3, 1.5],
-                [1.3333333333333333, 1.5, 1.6363636363636365],
-                [1.25, 2.0, 2.0],
+                [1.0, 1.4444444444444444, 1.4],
+                [1.3636363636363635, 1.0, 1.5],
+                [1.5, 1.5, 0.75],
             ],
         },
     },
@@ -132,11 +132,12 @@ ALL_CASES = {
     # Section 5.1). This is the case that would catch total_touches (or
     # field5's percentage) ever being left as a hardcoded 16/8 instead of
     # derived from len(neighbors): total_touches must come out to
-    # 2*4=8 here, not 16.
-    "von_neumann4_5x5_fermi_conservative_seed3": {
+    # 2*4=8 here, not 16. The seed is chosen so the resulting `perspective`
+    # is not symmetric; a symmetric one could not catch a transposed grid.
+    "von_neumann4_5x5_fermi_conservative_seed2": {
         "input": {
             "width": 5, "length": 5, "neighbors": VON_NEUMANN_4,
-            "perspective_mode": 1, "strategy_mode": 1, "seed": 3,
+            "perspective_mode": 1, "strategy_mode": 1, "seed": 2,
             "initial_perspective": [
                 ["PD" if (r + c) % 2 == 0 else "SD" for c in range(5)] for r in range(5)
             ],
@@ -146,32 +147,32 @@ ALL_CASES = {
         },
         "expected": {
             "grid": [
+                ["D", "D", "C", "D", "D"],
+                ["D", "D", "D", "C", "D"],
+                ["C", "C", "D", "C", "C"],
+                ["D", "C", "D", "D", "D"],
                 ["D", "D", "D", "D", "D"],
-                ["D", "D", "C", "D", "D"],
-                ["C", "C", "D", "D", "C"],
-                ["D", "C", "C", "D", "D"],
-                ["D", "D", "C", "D", "D"],
             ],
             "perspective": [
                 ["SD", "SD", "SD", "SD", "PD"],
+                ["SD", "SD", "SD", "PD", "SD"],
                 ["SD", "SD", "SD", "SD", "SD"],
                 ["SD", "SD", "SD", "SD", "SD"],
-                ["SD", "SD", "SD", "SD", "SD"],
-                ["SD", "SD", "SD", "SD", "SD"],
+                ["SD", "SD", "PD", "SD", "SD"],
             ],
             "field4": [
-                [2.0, 4.0, 4.0, 7.0, 2.0],
-                [5.0, 5.0, 7.0, 4.0, 4.0],
-                [4.0, 5.0, 3.0, 4.0, 3.0],
-                [5.0, 6.0, 7.0, 5.0, 6.0],
-                [1.0, 4.0, 5.0, 6.0, 4.0],
+                [3.0, 5.0, 3.0, 3.0, 0.0],
+                [6.0, 2.0, 4.0, 5.0, 5.0],
+                [5.0, 6.0, 4.0, 4.0, 3.0],
+                [4.0, 6.0, 4.0, 5.0, 7.0],
+                [1.0, 6.0, 2.0, 4.0, 3.0],
             ],
             "field3_after_avg": [
-                [1.0, 3.0, 1.5, 1.0, 3.0],
-                [1.8, 1.0, 1.2857142857142858, 1.5, 1.0],
-                [0.75, 1.2, 1.0, 2.25, 1.0],
-                [1.0, 1.0, 1.2857142857142858, 1.0, 2.5],
-                [3.0, 1.0, 0.6, 2.0, 1.0],
+                [1.0, 2.4, 1.0, 1.0, None],
+                [2.0, 1.0, 1.5, 1.2, 1.0],
+                [0.6, 1.0, 1.0, 0.75, 1.0],
+                [1.0, 1.0, 1.5, 1.0, 2.5714285714285716],
+                [3.0, 1.0, 3.0, 3.0, 1.0],
             ],
         },
     },

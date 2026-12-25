@@ -262,7 +262,7 @@ def test_full_iteration_matches_checkerboard_fermi_exploitative_fixture():
     sim = Simulation(width=3, length=3, perspective_mode=1, strategy_mode=0, seed=7)
     sim.set_state(_CHECKERBOARD_PERSPECTIVE_3X3, _CHECKERBOARD_STRATEGY_3X3)
     sim.iteration()
-    assert sim.strategy_grid() == [["D", "C", "D"], ["C", "D", "D"], ["C", "D", "D"]]
+    assert sim.strategy_grid() == [["C", "C", "C"], ["C", "C", "D"], ["D", "D", "C"]]
     assert sim.perspective_grid() == [["PD", "SD", "PD"], ["SD", "PD", "SD"], ["PD", "SD", "PD"]]
 
 
@@ -393,28 +393,28 @@ def test_generate_population_matches_independently_verified_10x10_grid():
     sim.generate_population()
 
     expected_perspective = [
-        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
-        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
-        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
-        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
-        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
-        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
-        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["PD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["SD", "PD", "SD", "PD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["SD", "SD", "PD", "PD", "PD", "PD", "SD", "SD", "SD", "PD"],
+        ["SD", "PD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "PD"],
+        ["SD", "SD", "SD", "SD", "PD", "SD", "PD", "PD", "PD", "PD"],
+        ["SD", "PD", "PD", "PD", "SD", "PD", "PD", "PD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "SD", "SD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "PD", "PD", "PD", "PD"],
+        ["SD", "SD", "PD", "SD", "PD", "SD", "PD", "SD", "PD", "PD"],
+        ["SD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "SD", "SD"],
     ]
     expected_strategy = [
-        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
-        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
-        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
-        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
-        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
-        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
-        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
-        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+        ["D", "D", "D", "C", "C", "D", "C", "D", "C", "C"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "D", "C"],
+        ["C", "D", "C", "C", "D", "C", "D", "C", "D", "C"],
+        ["D", "C", "C", "C", "C", "C", "D", "C", "C", "D"],
+        ["C", "D", "D", "D", "D", "D", "D", "C", "D", "D"],
+        ["C", "C", "C", "D", "C", "D", "C", "C", "D", "D"],
+        ["C", "C", "C", "C", "C", "D", "C", "C", "C", "D"],
+        ["D", "D", "C", "C", "C", "C", "C", "D", "D", "C"],
+        ["D", "D", "D", "C", "D", "C", "D", "C", "D", "D"],
+        ["D", "C", "D", "D", "D", "C", "D", "D", "C", "D"],
     ]
     assert sim.perspective_grid() == expected_perspective
     assert sim.strategy_grid() == expected_strategy
@@ -443,3 +443,21 @@ def test_population_stats_on_hand_set_3x3_grid():
     assert sd_pct == pytest.approx(100.0 * 3 / 9)
     assert c_pct == pytest.approx(100.0 * 6 / 9)
     assert last_played_c_pct == 50.0
+
+
+@pytest.mark.parametrize("mode_name", ["perspective_mode", "strategy_mode"])
+@pytest.mark.parametrize("value", [-1, 2, 7])
+def test_unknown_mode_is_rejected(mode_name, value):
+    with pytest.raises(ValueError, match=mode_name):
+        Simulation(width=3, length=3, **{mode_name: value})
+
+
+@pytest.mark.parametrize("bad_shape", [(2, 4), (4, 4), (3, 3), (3, 5)])
+@pytest.mark.parametrize("bad_grid", ["perspective", "strategy"])
+def test_set_state_rejects_grid_of_wrong_size(bad_grid, bad_shape):
+    sim = Simulation(width=3, length=4)
+    shapes = {"perspective": (3, 4), "strategy": (3, 4), bad_grid: bad_shape}
+    perspective = [["PD"] * shapes["perspective"][1] for _ in range(shapes["perspective"][0])]
+    strategy = [["C"] * shapes["strategy"][1] for _ in range(shapes["strategy"][0])]
+    with pytest.raises(ValueError, match=bad_grid):
+        sim.set_state(perspective, strategy)

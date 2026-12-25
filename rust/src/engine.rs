@@ -86,6 +86,20 @@ fn validate_neighbors(neighbors: &[(i64, i64)], width: usize, length: usize) -> 
     Ok(())
 }
 
+fn validate_mode(name: &str, mode: u8) -> Result<(), String> {
+    if mode > 1 {
+        return Err(format!("{name} must be 0 or 1, got {mode}"));
+    }
+    Ok(())
+}
+
+fn validate_grid_size(name: &str, grid: &[Vec<String>], width: usize, length: usize) -> Result<(), String> {
+    if grid.len() != width || grid.iter().any(|row| row.len() != length) {
+        return Err(format!("{name} grid must be {width} x {length} (width x length)"));
+    }
+    Ok(())
+}
+
 impl Simulation {
     pub fn new(
         width: usize,
@@ -96,6 +110,8 @@ impl Simulation {
         seed: u64,
     ) -> Result<Self, String> {
         validate_neighbors(&neighbors, width, length)?;
+        validate_mode("perspective_mode", perspective_mode)?;
+        validate_mode("strategy_mode", strategy_mode)?;
 
         let sd_payoff_matrix = [
             [[SD_TRPS[2], SD_TRPS[2]], [SD_TRPS[0], SD_TRPS[3]]],
@@ -140,6 +156,8 @@ impl Simulation {
     }
 
     pub fn set_state(&mut self, perspective: &[Vec<String>], strategy: &[Vec<String>]) -> Result<(), String> {
+        validate_grid_size("perspective", perspective, self.width, self.length)?;
+        validate_grid_size("strategy", strategy, self.width, self.length)?;
         for x in 0..self.width {
             for y in 0..self.length {
                 let i = self.idx(x, y);
@@ -756,9 +774,9 @@ mod tests {
         sim.set_state(&checkerboard_perspective(), &checkerboard_strategy()).unwrap();
         sim.iteration();
         let expected_strategy = vec![
-            vec!["D".to_string(), "C".to_string(), "D".to_string()],
-            vec!["C".to_string(), "D".to_string(), "D".to_string()],
-            vec!["C".to_string(), "D".to_string(), "D".to_string()],
+            vec!["C".to_string(), "C".to_string(), "C".to_string()],
+            vec!["C".to_string(), "C".to_string(), "D".to_string()],
+            vec!["D".to_string(), "D".to_string(), "C".to_string()],
         ];
         let expected_perspective = vec![
             vec!["PD".to_string(), "SD".to_string(), "PD".to_string()],
@@ -771,12 +789,12 @@ mod tests {
 
     #[test]
     fn test_full_iteration_matches_von_neumann_5x5_fixture() {
-        // Same scenario as tests/parity/golden/von_neumann4_5x5_fermi_conservative_seed3.json
+        // Same scenario as tests/parity/golden/von_neumann4_5x5_fermi_conservative_seed2.json
         // -- the fixture that caught the perspective_update transpose bug
         // (spec Section 2's third confirmed bug). Asymmetric strategy grid,
         // so this specifically guards against a transpose regression here too.
         let von_neumann_4: Vec<(i64, i64)> = vec![(-1, 0), (1, 0), (0, -1), (0, 1)];
-        let mut sim = Simulation::new(5, 5, von_neumann_4, 1, 1, 3).unwrap();
+        let mut sim = Simulation::new(5, 5, von_neumann_4, 1, 1, 2).unwrap();
         let perspective: Vec<Vec<String>> = (0..5)
             .map(|r| (0..5).map(|c| if (r + c) % 2 == 0 { "PD".to_string() } else { "SD".to_string() }).collect())
             .collect();
@@ -787,18 +805,18 @@ mod tests {
         sim.iteration();
 
         let expected_grid = vec![
+            vec!["D", "D", "C", "D", "D"],
+            vec!["D", "D", "D", "C", "D"],
+            vec!["C", "C", "D", "C", "C"],
+            vec!["D", "C", "D", "D", "D"],
             vec!["D", "D", "D", "D", "D"],
-            vec!["D", "D", "C", "D", "D"],
-            vec!["C", "C", "D", "D", "C"],
-            vec!["D", "C", "C", "D", "D"],
-            vec!["D", "D", "C", "D", "D"],
         ];
         let expected_perspective = vec![
             vec!["SD", "SD", "SD", "SD", "PD"],
+            vec!["SD", "SD", "SD", "PD", "SD"],
             vec!["SD", "SD", "SD", "SD", "SD"],
             vec!["SD", "SD", "SD", "SD", "SD"],
-            vec!["SD", "SD", "SD", "SD", "SD"],
-            vec!["SD", "SD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "PD", "SD", "SD"],
         ];
         let to_strings = |grid: Vec<Vec<&str>>| -> Vec<Vec<String>> {
             grid.into_iter().map(|row| row.into_iter().map(String::from).collect()).collect()
@@ -929,28 +947,28 @@ mod tests {
         sim.generate_population(0.5, 0.5).unwrap();
 
         let expected_perspective: Vec<Vec<&str>> = vec![
-            vec!["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
-            vec!["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
-            vec!["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
-            vec!["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
-            vec!["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
-            vec!["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
-            vec!["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
-            vec!["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
-            vec!["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
-            vec!["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+            vec!["PD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "SD"],
+            vec!["SD", "PD", "SD", "PD", "SD", "PD", "SD", "SD", "PD", "SD"],
+            vec!["SD", "SD", "PD", "PD", "PD", "PD", "SD", "SD", "SD", "PD"],
+            vec!["SD", "PD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "PD"],
+            vec!["SD", "SD", "SD", "SD", "PD", "SD", "PD", "PD", "PD", "PD"],
+            vec!["SD", "PD", "PD", "PD", "SD", "PD", "PD", "PD", "SD", "SD"],
+            vec!["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "SD", "SD"],
+            vec!["SD", "SD", "PD", "SD", "SD", "PD", "PD", "PD", "PD", "PD"],
+            vec!["SD", "SD", "PD", "SD", "PD", "SD", "PD", "SD", "PD", "PD"],
+            vec!["SD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "SD", "SD"],
         ];
         let expected_strategy: Vec<Vec<&str>> = vec![
-            vec!["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
-            vec!["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
-            vec!["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
-            vec!["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
-            vec!["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
-            vec!["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
-            vec!["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
-            vec!["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
-            vec!["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
-            vec!["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+            vec!["D", "D", "D", "C", "C", "D", "C", "D", "C", "C"],
+            vec!["C", "C", "C", "D", "D", "D", "D", "D", "D", "C"],
+            vec!["C", "D", "C", "C", "D", "C", "D", "C", "D", "C"],
+            vec!["D", "C", "C", "C", "C", "C", "D", "C", "C", "D"],
+            vec!["C", "D", "D", "D", "D", "D", "D", "C", "D", "D"],
+            vec!["C", "C", "C", "D", "C", "D", "C", "C", "D", "D"],
+            vec!["C", "C", "C", "C", "C", "D", "C", "C", "C", "D"],
+            vec!["D", "D", "C", "C", "C", "C", "C", "D", "D", "C"],
+            vec!["D", "D", "D", "C", "D", "C", "D", "C", "D", "D"],
+            vec!["D", "C", "D", "D", "D", "C", "D", "D", "C", "D"],
         ];
         let to_strings = |grid: Vec<Vec<&str>>| -> Vec<Vec<String>> {
             grid.into_iter().map(|row| row.into_iter().map(String::from).collect()).collect()
@@ -978,5 +996,27 @@ mod tests {
         assert!((sd_pct - 100.0 * 3.0 / 9.0).abs() < 1e-9);
         assert!((c_pct - 100.0 * 6.0 / 9.0).abs() < 1e-9);
         assert_eq!(last_played_c_pct, 50.0);
+    }
+
+    #[test]
+    fn test_unknown_mode_is_rejected() {
+        for (perspective_mode, strategy_mode, name) in [(2, 0, "perspective_mode"), (0, 2, "strategy_mode")] {
+            let err = Simulation::new(3, 3, MOORE_8.to_vec(), perspective_mode, strategy_mode, 0)
+                .err()
+                .expect("unknown mode should be rejected");
+            assert!(err.contains(name), "{err}");
+        }
+    }
+
+    #[test]
+    fn test_set_state_rejects_grid_of_wrong_size() {
+        let grid = |w: usize, l: usize, v: &str| vec![vec![v.to_string(); l]; w];
+        for (w, l) in [(2, 4), (4, 4), (3, 3), (3, 5)] {
+            let mut sim = Simulation::new(3, 4, MOORE_8.to_vec(), 0, 0, 0).unwrap();
+            let err = sim.set_state(&grid(w, l, "PD"), &grid(3, 4, "C")).unwrap_err();
+            assert!(err.contains("perspective"), "{err}");
+            let err = sim.set_state(&grid(3, 4, "PD"), &grid(w, l, "C")).unwrap_err();
+            assert!(err.contains("strategy"), "{err}");
+        }
     }
 }

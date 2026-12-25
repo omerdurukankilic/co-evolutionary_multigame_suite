@@ -17,11 +17,11 @@ def test_splitmix64_mix_stays_in_64_bits():
 
 def test_keyed_draw_u64_golden_vectors():
     cases = {
-        (42, 0, 0, 0): 14786150710489903454,
-        (42, 0, 0, 1): 4781987311292562029,
-        (42, 1, 5, 0): 6638527553523812742,
+        (42, 0, 0, 0): 17399711335749928852,
+        (42, 0, 0, 1): 16039620435136425395,
+        (42, 1, 5, 0): 8001104270198610877,
         (0, 0, 0, 0): 0,
-        (7, 3, 8, 2): 13097112934573581418,
+        (7, 3, 8, 2): 63000387553198555,
     }
     for (seed, *parts), expected in cases.items():
         assert keyed_draw_u64(seed, *parts) == expected
@@ -42,11 +42,11 @@ def test_keyed_draw_float_in_unit_interval():
 
 def test_keyed_draw_float_golden_vectors():
     cases = {
-        (42, 0, 0, 0): 0.8015588361505619,
-        (42, 0, 0, 1): 0.25923205158507556,
-        (42, 1, 5, 0): 0.3598752997817699,
+        (42, 0, 0, 0): 0.9432402415420365,
+        (42, 0, 0, 1): 0.8695095660808901,
+        (42, 1, 5, 0): 0.43374073160161897,
         (0, 0, 0, 0): 0.0,
-        (7, 3, 8, 2): 0.7099959148476338,
+        (7, 3, 8, 2): 0.0034152578526303046,
     }
     for (seed, *parts), expected in cases.items():
         assert keyed_draw_float(seed, *parts) == expected
@@ -58,3 +58,14 @@ def test_different_keys_give_different_draws():
     assert keyed_draw_float(42, 1, 0, 0) != base
     assert keyed_draw_float(42, 0, 1, 0) != base
     assert keyed_draw_float(42, 0, 0, 1) != base
+
+
+def test_consecutive_seeds_do_not_share_draws_across_iterations():
+    # Key order is (iteration, x, y, x_n, y_n, purpose). Adding the raw seed
+    # to the iteration made (seed=1, iteration=2) and (seed=2, iteration=1)
+    # the same stream, so sweep replicates were not independent.
+    draws = {
+        keyed_draw_u64(seed, iteration, 3, 4, 3, 5, 0)
+        for seed in range(50) for iteration in range(201)
+    }
+    assert len(draws) == 50 * 201

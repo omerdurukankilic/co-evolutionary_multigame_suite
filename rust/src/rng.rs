@@ -17,7 +17,10 @@ pub fn splitmix64_mix(z: u64) -> u64 {
 }
 
 pub fn keyed_draw_u64(seed: u64, key_parts: &[u64]) -> u64 {
-    let mut z = seed;
+    // Scramble the seed before any key part is added. Adding the raw seed to
+    // the first part (the iteration) would make consecutive seeds share
+    // streams: seed 1 at iteration 2 would equal seed 2 at iteration 1.
+    let mut z = splitmix64_mix(seed);
     for &part in key_parts {
         z = splitmix64_mix(z.wrapping_add(part));
     }
@@ -45,11 +48,11 @@ mod tests {
 
     #[test]
     fn keyed_draw_u64_golden_vectors() {
-        assert_eq!(keyed_draw_u64(42, &[0, 0, 0]), 14786150710489903454);
-        assert_eq!(keyed_draw_u64(42, &[0, 0, 1]), 4781987311292562029);
-        assert_eq!(keyed_draw_u64(42, &[1, 5, 0]), 6638527553523812742);
+        assert_eq!(keyed_draw_u64(42, &[0, 0, 0]), 17399711335749928852);
+        assert_eq!(keyed_draw_u64(42, &[0, 0, 1]), 16039620435136425395);
+        assert_eq!(keyed_draw_u64(42, &[1, 5, 0]), 8001104270198610877);
         assert_eq!(keyed_draw_u64(0, &[0, 0, 0]), 0);
-        assert_eq!(keyed_draw_u64(7, &[3, 8, 2]), 13097112934573581418);
+        assert_eq!(keyed_draw_u64(7, &[3, 8, 2]), 63000387553198555);
     }
 
     #[test]
@@ -70,11 +73,11 @@ mod tests {
 
     #[test]
     fn keyed_draw_float_golden_vectors() {
-        assert!((keyed_draw_float(42, &[0, 0, 0]) - 0.8015588361505619).abs() < 1e-15);
-        assert!((keyed_draw_float(42, &[0, 0, 1]) - 0.25923205158507556).abs() < 1e-15);
-        assert!((keyed_draw_float(42, &[1, 5, 0]) - 0.3598752997817699).abs() < 1e-15);
+        assert!((keyed_draw_float(42, &[0, 0, 0]) - 0.9432402415420365).abs() < 1e-15);
+        assert!((keyed_draw_float(42, &[0, 0, 1]) - 0.8695095660808901).abs() < 1e-15);
+        assert!((keyed_draw_float(42, &[1, 5, 0]) - 0.43374073160161897).abs() < 1e-15);
         assert_eq!(keyed_draw_float(0, &[0, 0, 0]), 0.0);
-        assert!((keyed_draw_float(7, &[3, 8, 2]) - 0.7099959148476338).abs() < 1e-15);
+        assert!((keyed_draw_float(7, &[3, 8, 2]) - 0.0034152578526303046).abs() < 1e-15);
     }
 
     #[test]
@@ -84,5 +87,20 @@ mod tests {
         assert_ne!(keyed_draw_float(42, &[1, 0, 0]), base);
         assert_ne!(keyed_draw_float(42, &[0, 1, 0]), base);
         assert_ne!(keyed_draw_float(42, &[0, 0, 1]), base);
+    }
+
+    #[test]
+    fn consecutive_seeds_do_not_share_draws_across_iterations() {
+        // Key order is (iteration, x, y, x_n, y_n, purpose). Adding the raw
+        // seed to the iteration made (seed=1, iteration=2) and (seed=2,
+        // iteration=1) the same stream, so sweep replicates were not
+        // independent.
+        let mut draws = std::collections::HashSet::new();
+        for seed in 0..50u64 {
+            for iteration in 0..=200u64 {
+                draws.insert(keyed_draw_u64(seed, &[iteration, 3, 4, 3, 5, 0]));
+            }
+        }
+        assert_eq!(draws.len(), 50 * 201);
     }
 }

@@ -111,28 +111,28 @@ def test_generate_population_matches_independently_verified_10x10_grid():
     sim.generate_population(0.5, 0.5)
 
     expected_perspective = [
-        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
-        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
-        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
-        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
-        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
-        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
-        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["PD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["SD", "PD", "SD", "PD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["SD", "SD", "PD", "PD", "PD", "PD", "SD", "SD", "SD", "PD"],
+        ["SD", "PD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "PD"],
+        ["SD", "SD", "SD", "SD", "PD", "SD", "PD", "PD", "PD", "PD"],
+        ["SD", "PD", "PD", "PD", "SD", "PD", "PD", "PD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "SD", "SD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "PD", "PD", "PD", "PD"],
+        ["SD", "SD", "PD", "SD", "PD", "SD", "PD", "SD", "PD", "PD"],
+        ["SD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "SD", "SD"],
     ]
     expected_strategy = [
-        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
-        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
-        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
-        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
-        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
-        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
-        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
-        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+        ["D", "D", "D", "C", "C", "D", "C", "D", "C", "C"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "D", "C"],
+        ["C", "D", "C", "C", "D", "C", "D", "C", "D", "C"],
+        ["D", "C", "C", "C", "C", "C", "D", "C", "C", "D"],
+        ["C", "D", "D", "D", "D", "D", "D", "C", "D", "D"],
+        ["C", "C", "C", "D", "C", "D", "C", "C", "D", "D"],
+        ["C", "C", "C", "C", "C", "D", "C", "C", "C", "D"],
+        ["D", "D", "C", "C", "C", "C", "C", "D", "D", "C"],
+        ["D", "D", "D", "C", "D", "C", "D", "C", "D", "D"],
+        ["D", "C", "D", "D", "D", "C", "D", "D", "C", "D"],
     ]
     assert sim.perspective_grid() == expected_perspective
     assert sim.strategy_grid() == expected_strategy
@@ -149,3 +149,15 @@ def test_generate_population_rejects_alpha_out_of_range():
     sim = pysim.Simulation(4, 4, MOORE_8, 0, 0, 1)
     with pytest.raises(ValueError):
         sim.generate_population(-0.1, 0.5)
+
+
+@pytest.mark.parametrize("perspective_mode,strategy_mode", [(2, 0), (0, 2)])
+def test_unknown_mode_is_rejected(perspective_mode, strategy_mode):
+    with pytest.raises(ValueError, match="mode must be 0 or 1"):
+        pysim.Simulation(4, 4, MOORE_8, perspective_mode, strategy_mode, 1)
+
+
+def test_set_state_rejects_grid_of_wrong_size():
+    sim = pysim.Simulation(3, 3, MOORE_8, 0, 0, 1)
+    with pytest.raises(ValueError, match="perspective"):
+        sim.set_state([["PD"]], [["C"] * 3] * 3)

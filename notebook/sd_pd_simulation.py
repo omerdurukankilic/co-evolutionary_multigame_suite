@@ -29,6 +29,10 @@ class SD_PD_Simulation:
                  ntrain=100, ncross=1, hst=(0,), draw_PD_prob=.5,
                  majority_perspective_threshold=5, perspective_mode=0,
                  stochastic_noise=0.1, strategy_mode=0, print_output=0, seed=0):
+        for name, mode in (("perspective_mode", perspective_mode), ("strategy_mode", strategy_mode)):
+            if mode not in (0, 1):
+                raise ValueError(f"{name} must be 0 or 1, got {mode!r}")
+
         self.width = width
         self.length = length
         self.alpha = alpha

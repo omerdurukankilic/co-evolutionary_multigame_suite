@@ -63,28 +63,28 @@ def test_agent_matrix_init_matches_independently_verified_10x10_grid():
     sim.agent_matrix_init()
 
     expected_perspective = [
-        ["PD", "PD", "SD", "PD", "PD", "PD", "SD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "PD"],
-        ["PD", "PD", "PD", "PD", "SD", "SD", "SD", "SD", "PD", "PD"],
-        ["SD", "SD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "SD"],
-        ["PD", "PD", "PD", "PD", "PD", "PD", "PD", "SD", "PD", "SD"],
-        ["PD", "SD", "PD", "SD", "SD", "SD", "PD", "SD", "SD", "SD"],
-        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "PD"],
-        ["PD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "SD", "PD"],
-        ["SD", "SD", "PD", "SD", "SD", "PD", "SD", "PD", "PD", "SD"],
-        ["PD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["PD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "PD", "SD"],
+        ["SD", "PD", "SD", "PD", "SD", "PD", "SD", "SD", "PD", "SD"],
+        ["SD", "SD", "PD", "PD", "PD", "PD", "SD", "SD", "SD", "PD"],
+        ["SD", "PD", "SD", "PD", "PD", "SD", "PD", "PD", "SD", "PD"],
+        ["SD", "SD", "SD", "SD", "PD", "SD", "PD", "PD", "PD", "PD"],
+        ["SD", "PD", "PD", "PD", "SD", "PD", "PD", "PD", "SD", "SD"],
+        ["SD", "PD", "SD", "SD", "PD", "PD", "PD", "SD", "SD", "SD"],
+        ["SD", "SD", "PD", "SD", "SD", "PD", "PD", "PD", "PD", "PD"],
+        ["SD", "SD", "PD", "SD", "PD", "SD", "PD", "SD", "PD", "PD"],
+        ["SD", "PD", "PD", "SD", "SD", "PD", "SD", "SD", "SD", "SD"],
     ]
     expected_strategy = [
-        ["C", "D", "C", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "C", "C", "D", "D", "C", "C", "C"],
-        ["D", "C", "D", "D", "D", "C", "C", "D", "D", "C"],
-        ["D", "C", "D", "D", "C", "C", "D", "D", "D", "C"],
-        ["C", "C", "D", "C", "D", "C", "C", "C", "C", "D"],
-        ["C", "C", "C", "D", "D", "D", "D", "D", "C", "C"],
-        ["C", "C", "D", "D", "D", "C", "D", "D", "D", "C"],
-        ["D", "D", "C", "D", "C", "D", "D", "C", "D", "D"],
-        ["D", "D", "D", "C", "C", "C", "D", "D", "C", "D"],
-        ["C", "C", "D", "C", "D", "D", "C", "C", "C", "D"],
+        ["D", "D", "D", "C", "C", "D", "C", "D", "C", "C"],
+        ["C", "C", "C", "D", "D", "D", "D", "D", "D", "C"],
+        ["C", "D", "C", "C", "D", "C", "D", "C", "D", "C"],
+        ["D", "C", "C", "C", "C", "C", "D", "C", "C", "D"],
+        ["C", "D", "D", "D", "D", "D", "D", "C", "D", "D"],
+        ["C", "C", "C", "D", "C", "D", "C", "C", "D", "D"],
+        ["C", "C", "C", "C", "C", "D", "C", "C", "C", "D"],
+        ["D", "D", "C", "C", "C", "C", "C", "D", "D", "C"],
+        ["D", "D", "D", "C", "D", "C", "D", "C", "D", "D"],
+        ["D", "C", "D", "D", "D", "C", "D", "D", "C", "D"],
     ]
     actual_perspective = [[str(sim.agent_matrix[r, c, 1]) for c in range(10)] for r in range(10)]
     actual_strategy = [[str(sim.agent_matrix[r, c, 2]) for c in range(10)] for r in range(10)]
@@ -189,7 +189,7 @@ def test_perspective_update_does_not_transpose_grid():
     # harness: perspective_update() used to build its per-cell results in
     # row-major order but reshape them with order="F", which silently
     # transposed the committed grid on any width==length board. This
-    # reuses tests/parity/`s von_neumann4_5x5_fermi_conservative_seed3
+    # reuses tests/parity/`s von_neumann4_5x5_fermi_conservative_seed2
     # fixture -- an asymmetric strategy grid, so
     # agent_perspective_update(i,j) is not guaranteed to equal
     # agent_perspective_update(j,i) -- and pins the correct (non-transposed)
@@ -199,7 +199,7 @@ def test_perspective_update_does_not_transpose_grid():
     width, length = 5, 5
     neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]]
     sim = SD_PD_Simulation(width=width, length=length, neighbors=neighbors,
-                            perspective_mode=1, strategy_mode=1, seed=3)
+                            perspective_mode=1, strategy_mode=1, seed=2)
     agent_matrix = []
     for i in range(width * length):
         agent_matrix.append([i, "SD", "D", -1, 0, 0, 0])
@@ -216,10 +216,10 @@ def test_perspective_update_does_not_transpose_grid():
 
     expected_perspective = [
         ["SD", "SD", "SD", "SD", "PD"],
+        ["SD", "SD", "SD", "PD", "SD"],
         ["SD", "SD", "SD", "SD", "SD"],
         ["SD", "SD", "SD", "SD", "SD"],
-        ["SD", "SD", "SD", "SD", "SD"],
-        ["SD", "SD", "SD", "SD", "SD"],
+        ["SD", "SD", "PD", "SD", "SD"],
     ]
     actual_perspective = [[str(sim.agent_matrix[r, c, 1]) for c in range(length)] for r in range(width)]
     assert actual_perspective == expected_perspective
@@ -258,3 +258,10 @@ def test_perspective_grid_and_strategy_grid_read_back_agent_matrix():
     ], dtype=object)
     assert sim.perspective_grid() == [["SD", "PD"], ["PD", "SD"]]
     assert sim.strategy_grid() == [["C", "D"], ["C", "D"]]
+
+
+@pytest.mark.parametrize("mode_name", ["perspective_mode", "strategy_mode"])
+@pytest.mark.parametrize("value", [-1, 2, 7])
+def test_unknown_mode_is_rejected(mode_name, value):
+    with pytest.raises(ValueError, match=mode_name):
+        SD_PD_Simulation(width=3, length=3, **{mode_name: value})

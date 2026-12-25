@@ -33,7 +33,10 @@ def keyed_draw_u64(seed: int, *key_parts: int) -> int:
     this mask is the single most likely way this port silently diverges
     from a Rust reimplementation.
     """
-    z = seed & MASK64
+    # Scramble the seed before any key part is added. Adding the raw seed to
+    # the first part (the iteration) would make consecutive seeds share
+    # streams: seed 1 at iteration 2 would equal seed 2 at iteration 1.
+    z = splitmix64_mix(seed)
     for part in key_parts:
         z = splitmix64_mix((z + (part & MASK64)) & MASK64)
     return z
